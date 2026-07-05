@@ -1,0 +1,16 @@
+auth:
+  database: omop_cdm
+  existingSecret: colabbio-db-secrets
+  secretKeys:
+    adminPasswordKey: OMOP_POSTGRES_PASSWORD
+  username: omop_user
+primary:
+  persistence:
+    enabled: true
+    selector:
+      matchLabels:
+        app: colabbio-omop-postgres
+        env: prod
+    size: 500Gi
+volumePermissions:
+  enabled: true

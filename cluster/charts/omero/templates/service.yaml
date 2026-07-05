@@ -1,0 +1,36 @@
+{{/* Services for OMERO.server and OMERO.web */}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-server-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-server
+spec:
+  type: {{ .Values.server.service.type }}
+  selector:
+    app: {{ .Release.Name }}-server
+  ports:
+    - name: ice
+      port: {{ .Values.server.service.icePort }}
+      targetPort: 4063
+    - name: ice-ssl
+      port: {{ .Values.server.service.iceSslPort }}
+      targetPort: 4064
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-web-svc
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-web
+spec:
+  type: {{ .Values.web.service.type }}
+  selector:
+    app: {{ .Release.Name }}-web
+  ports:
+    - name: http
+      port: {{ .Values.web.service.port }}
+      targetPort: 4080

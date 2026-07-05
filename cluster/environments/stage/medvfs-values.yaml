@@ -1,0 +1,4 @@
+config:
+  storage:
+    pvcName: medvfs-data-stage
+    type: pvc

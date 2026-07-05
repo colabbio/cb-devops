@@ -1,0 +1,94 @@
+{{- $env := .Values.env | default "dev" }}
+{{- $resources := index .Values.resources $env }}
+{{- $pvcSize := index .Values.persistence.size $env }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "orthanc.fullname" . }}
+  labels:
+    {{- include "orthanc.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "orthanc.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "orthanc.selectorLabels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: orthanc
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.config.httpPort }}
+              protocol: TCP
+            - name: dimse
+              containerPort: {{ .Values.config.dicomPort }}
+              protocol: TCP
+          env:
+            - name: ORTHANC__NAME
+              value: {{ .Values.config.name | quote }}
+            - name: ORTHANC__AUTHENTICATION_ENABLED
+              value: {{ .Values.config.authenticationEnabled | quote }}
+            - name: ORTHANC__REGISTERED_USERS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthanc.fullname" . }}-auth
+                  key: registered_users
+            - name: ORTHANC__POSTGRESQL__HOST
+              value: {{ .Values.db.host | quote }}
+            - name: ORTHANC__POSTGRESQL__PORT
+              value: {{ .Values.db.port | default "5432" | quote }}
+            - name: ORTHANC__POSTGRESQL__DATABASE
+              value: {{ .Values.db.name | quote }}
+            - name: ORTHANC__POSTGRESQL__USERNAME
+              value: {{ .Values.db.user | quote }}
+            - name: ORTHANC__POSTGRESQL__PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "orthanc.fullname" . }}-auth
+                  key: postgresql_password
+            - name: ORTHANC__POSTGRESQL__ENABLE_INDEX
+              value: "true"
+            - name: ORTHANC__DICOM_WEB__ENABLE
+              value: {{ .Values.config.dicomweb.enabled | quote }}
+            - name: ORTHANC__DICOM_WEB__ROOT
+              value: {{ .Values.config.dicomweb.root | quote }}
+          volumeMounts:
+            - name: orthanc-storage
+              mountPath: /var/lib/orthanc/db
+            - name: orthanc-config
+              mountPath: /etc/orthanc
+              readOnly: true
+          livenessProbe:
+            httpGet:
+              path: /system
+              port: http
+              httpHeaders:
+                - name: Authorization
+                  value: Basic YWRtaW46b3J0aGFuYw==  # admin:orthanc base64
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /system
+              port: http
+              httpHeaders:
+                - name: Authorization
+                  value: Basic YWRtaW46b3J0aGFuYw==
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml $resources | nindent 12 }}
+      volumes:
+        - name: orthanc-storage
+          persistentVolumeClaim:
+            claimName: {{ include "orthanc.fullname" . }}-storage
+        - name: orthanc-config
+          configMap:
+            name: {{ include "orthanc.fullname" . }}-config

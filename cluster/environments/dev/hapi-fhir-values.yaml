@@ -1,0 +1,6 @@
+image:
+  tag: latest
+persistence:
+  size: 10Gi
+postgres:
+  existingSecret: colabbio-db-secrets

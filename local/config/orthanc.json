@@ -1,0 +1,41 @@
+{
+  "Name": "ColabBio RWE DICOM Server",
+  "HttpServerEnabled": true,
+  "HttpPort": 8042,
+  "DicomPort": 4242,
+  "AuthenticationEnabled": true,
+  "RegisteredUsers": {
+    "admin": "orthanc"
+  },
+  "DicomScuTimeout": 10,
+  "DicomCheckCalledAet": false,
+  "RemoteAccessAllowed": true,
+  "SslEnabled": false,
+  "StorageDirectory": "/var/lib/orthanc/db",
+  "Plugins": [
+    "/usr/share/orthanc/plugins"
+  ],
+  "PostgreSQL": {
+    "EnableIndex": true,
+    "EnableStorage": false,
+    "Host": "orthanc-postgres",
+    "Port": 5432,
+    "Database": "orthanc",
+    "Username": "orthanc",
+    "Password": "orthanc"
+  },
+  "DicomWeb": {
+    "Enable": true,
+    "Root": "/dicom-web/",
+    "EnableWado": true,
+    "WadoRoot": "/wado",
+    "Ssl": false,
+    "QidoCaseSensitive": false,
+    "Host": "localhost",
+    "PublicRoot": "/dicom-web/"
+  },
+  "HttpTimeout": 60,
+  "HttpsCACertificates": "",
+  "LuaScripts": [],
+  "IngestTranscoding": "1.2.840.10008.1.2.4.70"
+}

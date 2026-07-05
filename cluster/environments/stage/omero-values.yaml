@@ -1,0 +1,10 @@
+server:
+  db:
+    existingSecret: colabbio-db-secrets
+    passwordKey: OMERO_POSTGRES_PASSWORD
+  persistence:
+    size: 200Gi
+web:
+  ingress:
+    enabled: true
+    host: omero.colabbio.internal

@@ -1,0 +1,406 @@
+# ColabBio — Local Development Stack (Full)
+#
+# Cubre los mismos componentes que el Helm chart del cluster MicroK8s,
+# permitiendo desarrollo sin necesidad de K8s.
+#
+# ┌──────────────────────────────────────────────────────────────────────┐
+# │  COMPONENTE      │  Puerto local  │  Helm chart equivalente          │
+# │  hapi-postgres   │  5434          │  bitnami/postgresql (FHIR)       │
+# │  hapi-fhir       │  8090          │  charts/hapi-fhir                │
+# │  omop-postgres   │  5433          │  bitnami/postgresql (OMOP)       │
+# │  ohdsi-webapi    │  8081 (ohdsi)  │  charts/ohdsi-webapi             │
+# │  ohdsi-atlas     │  8082 (ohdsi)  │  charts/ohdsi-atlas              │
+# │  omero-postgres  │  5435 (omero)  │  omero/postgresql subchart       │
+# │  omero-server    │  4063/4064     │  charts/omero (server)           │
+# │  omero-web       │  4080          │  charts/omero (web)              │
+# │  orthanc         │  8042/4242     │  charts/orthanc (dicom profile)  │
+# │  orthanc-pg      │  5436 (dicom)  │  orthanc/postgresql subchart     │
+# │  minio           │  9000/9001     │  bitnami/minio (genomics)        │
+# │  synthea-loader  │  — (job)       │  K8s Job (one-shot)              │
+# └──────────────────────────────────────────────────────────────────────┘
+#
+# INICIO RÁPIDO:
+#   Solo OMOP + FHIR (desarrollo adaptadores Go):
+#     docker compose up -d omop-postgres hapi-fhir
+#
+#   Stack OHDSI completo (Atlas + WebAPI):
+#     docker compose --profile ohdsi up -d
+#
+#   Stack OMERO (WSI / patología digital):
+#     docker compose --profile omero up -d
+#
+#   Stack DICOM/Orthanc (radiología + RWE server):
+#     docker compose --profile dicom up -d
+#
+#   Stack Genomics (MinIO / S3-compatible):
+#     docker compose --profile genomics up -d
+#
+#   Stack completo:
+#     docker compose --profile ohdsi --profile omero --profile dicom --profile genomics up -d
+#
+#   Carga datos sintéticos (Synthea, una sola vez):
+#     docker compose --profile load up synthea-loader
+#
+# URLs:
+#   HAPI FHIR UI:    http://localhost:8090
+#   HAPI FHIR API:   http://localhost:8090/fhir
+#   OHDSI WebAPI:    http://localhost:8081/WebAPI
+#   OHDSI Atlas:     http://localhost:8082
+#   OMERO.web:       http://localhost:4080
+#   Orthanc REST:    http://localhost:8042  (admin:orthanc)
+#   Orthanc DICOMweb:http://localhost:8042/dicom-web
+#   MinIO Console:   http://localhost:9001  (minioadmin:minioadmin)
+#   OMOP Postgres:   localhost:5433  (omop_user/omop_pass/omop_cdm)
+#   HAPI Postgres:   localhost:5434  (hapi_user/hapi_pass/hapi_db)
+#   OMERO Postgres:  localhost:5435  (omero/omero/omero)
+#   Orthanc Postgres:localhost:5436  (orthanc/orthanc/orthanc)
+
+services:
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # CORE: ColabBio Core DB (Users, Orgs, AI Jobs)
+  # ────────────────────────────────────────────────────────────────────────────
+  colabbio-postgres:
+    image: postgres:16-alpine
+    container_name: colabbio-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: colabbio_dev
+    volumes:
+      - colabbio-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d colabbio_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # CORE: HAPI FHIR R4
+  # ────────────────────────────────────────────────────────────────────────────
+
+  hapi-postgres:
+    image: postgres:16-alpine
+    container_name: colabbio-hapi-postgres
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: hapi_user
+      POSTGRES_PASSWORD: hapi_pass
+      POSTGRES_DB: hapi_db
+    volumes:
+      - hapi-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hapi_user -d hapi_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  hapi-fhir:
+    image: hapiproject/hapi:latest
+    container_name: colabbio-hapi-fhir
+    ports:
+      - "8090:8080"
+    depends_on:
+      hapi-postgres:
+        condition: service_healthy
+    environment:
+      hapi.fhir.fhir_version: R4
+      hapi.fhir.allow_external_references: "true"
+      hapi.fhir.allow_multiple_delete: "true"
+      hapi.fhir.server_address: http://localhost:8090/fhir
+      spring.datasource.url: jdbc:postgresql://hapi-postgres:5432/hapi_db
+      spring.datasource.username: hapi_user
+      spring.datasource.password: hapi_pass
+      spring.datasource.driver-class-name: org.postgresql.Driver
+      spring.jpa.properties.hibernate.dialect: ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgres94Dialect
+      spring.jpa.hibernate.ddl-auto: update
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/fhir/metadata"]
+      interval: 30s
+      timeout: 10s
+      retries: 8
+      start_period: 90s
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # CORE: OMOP CDM
+  # ────────────────────────────────────────────────────────────────────────────
+
+  omop-postgres:
+    image: postgres:16-alpine
+    container_name: colabbio-omop-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: omop_user
+      POSTGRES_PASSWORD: omop_pass
+      POSTGRES_DB: omop_cdm
+    volumes:
+      - omop-data:/var/lib/postgresql/data
+      - ./init-sql:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omop_user -d omop_cdm"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # PROFILE: ohdsi — OHDSI WebAPI + Atlas (exploración de cohorts)
+  # ────────────────────────────────────────────────────────────────────────────
+
+  ohdsi-webapi:
+    image: ohdsi/webapi:latest
+    container_name: colabbio-webapi
+    profiles: ["ohdsi"]
+    ports:
+      - "8081:8080"
+    depends_on:
+      omop-postgres:
+        condition: service_healthy
+    environment:
+      datasource.driverClassName: org.postgresql.Driver
+      datasource.url: jdbc:postgresql://omop-postgres:5432/omop_cdm
+      datasource.username: omop_user
+      datasource.password: omop_pass
+      datasource.dialect: postgresql
+      datasource.ohdsi.schema: webapi
+      spring.jpa.properties.hibernate.default_schema: webapi
+      flyway.datasource.driverClassName: org.postgresql.Driver
+      flyway.datasource.url: jdbc:postgresql://omop-postgres:5432/omop_cdm
+      flyway.datasource.username: omop_user
+      flyway.datasource.password: omop_pass
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8080/WebAPI/info"]
+      interval: 30s
+      timeout: 10s
+      retries: 8
+      start_period: 120s
+    networks:
+      - colabbio-net
+
+  ohdsi-atlas:
+    image: ohdsi/atlas:latest
+    container_name: colabbio-atlas
+    profiles: ["ohdsi"]
+    ports:
+      - "8082:8080"
+    depends_on:
+      ohdsi-webapi:
+        condition: service_healthy
+    environment:
+      WEBAPI_URL: http://ohdsi-webapi:8080/WebAPI
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # PROFILE: omero — OMERO.server + OMERO.web (WSI / patología digital)
+  # Equivalente al Helm chart charts/omero en el cluster
+  # ────────────────────────────────────────────────────────────────────────────
+
+  omero-postgres:
+    image: postgres:16-alpine
+    container_name: colabbio-omero-postgres
+    profiles: ["omero"]
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_USER: omero
+      POSTGRES_PASSWORD: omero
+      POSTGRES_DB: omero
+    volumes:
+      - omero-pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omero -d omero"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  omero-server:
+    image: openmicroscopy/omero-server:5
+    container_name: colabbio-omero-server
+    profiles: ["omero"]
+    ports:
+      - "4063:4063"
+      - "4064:4064"
+    depends_on:
+      omero-postgres:
+        condition: service_healthy
+    environment:
+      CONFIG_omero_db_host: omero-postgres
+      CONFIG_omero_db_name: omero
+      CONFIG_omero_db_user: omero
+      CONFIG_omero_db_pass: omero
+      ROOTPASS: omero
+    volumes:
+      - omero-data:/OMERO
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 65536
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/4063'"]
+      interval: 30s
+      timeout: 10s
+      retries: 15
+      start_period: 180s
+    networks:
+      - colabbio-net
+
+  omero-web:
+    image: openmicroscopy/omero-web-standalone:5
+    container_name: colabbio-omero-web
+    profiles: ["omero"]
+    ports:
+      - "4080:4080"
+    depends_on:
+      omero-server:
+        condition: service_healthy
+    environment:
+      OMEROHOST: omero-server
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:4080/api/v0/token/"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # PROFILE: dicom — Orthanc DICOM server (RWE + radiología CT/MRI)
+  # DICOMweb: http://localhost:8042/dicom-web
+  # DICOM DIMSE: localhost:4242 (C-STORE from hospital PACS)
+  # Credenciales por defecto: admin / orthanc
+  # ────────────────────────────────────────────────────────────────────────────
+
+  orthanc-postgres:
+    image: postgres:16-alpine
+    container_name: colabbio-orthanc-postgres
+    profiles: ["dicom"]
+    environment:
+      POSTGRES_USER: orthanc
+      POSTGRES_PASSWORD: orthanc
+      POSTGRES_DB: orthanc
+    volumes:
+      - orthanc-pg-data:/var/lib/postgresql/data
+    ports:
+      - "5436:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orthanc -d orthanc"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  orthanc:
+    image: orthancteam/orthanc:24.5.3
+    container_name: colabbio-orthanc
+    profiles: ["dicom"]
+    depends_on:
+      orthanc-postgres:
+        condition: service_healthy
+    ports:
+      - "8042:8042"   # REST API + DICOMweb
+      - "4242:4242"   # DICOM DIMSE (C-STORE/C-FIND from hospital PACS)
+    volumes:
+      - orthanc-data:/var/lib/orthanc/db
+      - ./config/orthanc.json:/etc/orthanc/orthanc.json:ro
+    environment:
+      ORTHANC__NAME: "ColabBio RWE DICOM Server"
+      ORTHANC__AUTHENTICATION_ENABLED: "true"
+      ORTHANC__REGISTERED_USERS: '{"admin": "orthanc"}'
+      # PostgreSQL index (faster than filesystem DB for large datasets)
+      ORTHANC__POSTGRESQL__HOST: orthanc-postgres
+      ORTHANC__POSTGRESQL__PORT: "5432"
+      ORTHANC__POSTGRESQL__DATABASE: orthanc
+      ORTHANC__POSTGRESQL__USERNAME: orthanc
+      ORTHANC__POSTGRESQL__PASSWORD: orthanc
+      ORTHANC__POSTGRESQL__ENABLE_INDEX: "true"
+      # DICOMweb plugin (QIDO-RS / WADO-RS / STOW-RS)
+      ORTHANC__DICOM_WEB__ENABLE: "true"
+      ORTHANC__DICOM_WEB__ROOT: "/dicom-web/"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://admin:orthanc@localhost:8042/system || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # PROFILE: genomics — MinIO S3-compatible storage for genomic files
+  # Console UI: http://localhost:9001 (minioadmin/minioadmin)
+  # S3 API:     http://localhost:9000
+  # ────────────────────────────────────────────────────────────────────────────
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2024-11-07T00-52-20Z
+    container_name: colabbio-minio
+    profiles: ["genomics"]
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web Console
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - genomics-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # PROFILE: load — Synthea synthetic data loader (job one-shot)
+  # ────────────────────────────────────────────────────────────────────────────
+
+  synthea-loader:
+    image: python:3.11-slim
+    container_name: colabbio-synthea-loader
+    profiles: ["load"]
+    depends_on:
+      omop-postgres:
+        condition: service_healthy
+      hapi-fhir:
+        condition: service_healthy
+    volumes:
+      - ./scripts/load_synthea.sh:/load_synthea.sh:ro
+    command: ["/bin/bash", "/load_synthea.sh"]
+    environment:
+      OMOP_DSN: "postgresql://omop_user:omop_pass@omop-postgres:5432/omop_cdm"
+      FHIR_ENDPOINT: "http://hapi-fhir:8080/fhir"
+      PATIENT_COUNT: "100"
+    networks:
+      - colabbio-net
+
+volumes:
+  colabbio-pg-data:
+  omop-data:
+  hapi-pg-data:
+  omero-pg-data:
+  omero-data:
+  orthanc-pg-data:
+  orthanc-data:
+  genomics-data:
+
+networks:
+  colabbio-net:
+    name: colabbio-net

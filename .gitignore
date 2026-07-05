@@ -1,0 +1,4 @@
+*.tar.gz
+*.ova
+*.qcow2
+output-colabbio/

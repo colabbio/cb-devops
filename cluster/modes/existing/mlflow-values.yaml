@@ -1,0 +1,10 @@
+artifactRoot:
+  local:
+    persistence:
+      size: 50Gi
+      storageClass: local-fast-storage
+backendStore:
+  postgresql:
+    persistence:
+      size: 20Gi
+      storageClass: local-fast-storage

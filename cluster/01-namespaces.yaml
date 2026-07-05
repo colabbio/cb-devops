@@ -1,0 +1,25 @@
+# ColabBio — Kubernetes Namespaces
+# Applied by Skaffold before Helm releases in each profile
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colabbio-dev
+  labels:
+    app.kubernetes.io/managed-by: skaffold
+    colabbio.io/env: dev
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colabbio-stage
+  labels:
+    app.kubernetes.io/managed-by: skaffold
+    colabbio.io/env: stage
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colabbio-prod
+  labels:
+    app.kubernetes.io/managed-by: skaffold
+    colabbio.io/env: prod

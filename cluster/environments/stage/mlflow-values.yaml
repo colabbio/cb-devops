@@ -1,0 +1,6 @@
+artifactRoot:
+  local:
+    enabled: true
+backendStore:
+  postgresql:
+    enabled: true

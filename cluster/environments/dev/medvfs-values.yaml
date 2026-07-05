@@ -1,0 +1,8 @@
+config:
+  storage:
+    pvcName: medvfs-data-dev
+    type: pvc
+existingConfigMap: medvfs-config
+image:
+  repository: gcr.io/prevvy1/colabbio/medvfs
+  tag: latest

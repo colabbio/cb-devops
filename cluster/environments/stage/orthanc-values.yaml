@@ -1,0 +1,9 @@
+auth:
+  existingSecret: colabbio-orthanc-secrets
+env: stage
+ingress:
+  enabled: true
+  host: orthanc.colabbio.internal
+postgresql:
+  auth:
+    existingSecret: colabbio-orthanc-secrets

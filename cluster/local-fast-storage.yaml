@@ -1,0 +1,18 @@
+# ColabBio — StorageClass for MicroK8s local storage
+# Used by all PVCs in the ColabBio stack (OMOP, HAPI, OMERO, Orthanc, Genomics)
+#
+# For production with microk8s storage addon:
+#   microk8s enable hostpath-storage
+# The default microk8s StorageClass is "microk8s-hostpath".
+# This custom class pins Retain policy so data is not deleted on PVC deletion.
+
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: local-fast-storage
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: microk8s.io/hostpath   # microk8s hostpath provisioner
+reclaimPolicy: Retain               # Keep data on PVC delete — explicit admin cleanup required
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true

@@ -1,0 +1,10 @@
+postgresql:
+  auth:
+    password: omero
+server:
+  persistence:
+    size: 50Gi
+  rootPassword: omero
+web:
+  ingress:
+    enabled: false

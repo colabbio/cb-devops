@@ -1,0 +1,156 @@
+# ColabBio — Static PersistentVolumes for MicroK8s (hostPath)
+#
+# MicroK8s uses hostPath storage by default. These PVs pin volumes to specific
+# host directories so data survives pod restarts and node reboots.
+#
+# HOST DIRECTORIES — create before applying:
+#   sudo mkdir -p /mnt/colabbio/{omop,hapi,omero,orthanc,genomics,medvfs}
+#   sudo chmod 777 /mnt/colabbio/{omop,hapi,omero,orthanc,genomics,medvfs}
+#
+# StorageClass: local-fast-storage (defined in local-fast-storage.yaml)
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── OMOP CDM PostgreSQL ───────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: colabbio-omop-pv
+  labels:
+    app: colabbio-omop-postgres
+    env: dev
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-fast-storage
+  hostPath:
+    path: /mnt/colabbio/omop
+    type: DirectoryOrCreate
+---
+# ── HAPI FHIR PostgreSQL ──────────────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: colabbio-hapi-pv
+  labels:
+    app: colabbio-hapi-fhir
+    env: dev
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-fast-storage
+  hostPath:
+    path: /mnt/colabbio/hapi
+    type: DirectoryOrCreate
+---
+# ── OMERO server (WSI pixel data) ─────────────────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: colabbio-omero-pv
+  labels:
+    app: colabbio-omero
+    env: dev
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-fast-storage
+  hostPath:
+    path: /mnt/colabbio/omero
+    type: DirectoryOrCreate
+---
+# ── Orthanc DICOM storage (CT/MRI/PET pixel data) ─────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: colabbio-orthanc-pv
+  labels:
+    app: colabbio-orthanc
+    env: dev
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-fast-storage
+  hostPath:
+    path: /mnt/colabbio/orthanc
+    type: DirectoryOrCreate
+---
+# ── Genomics NFS mount (BAM/VCF/FASTQ — read-only, mapped from hospital NFS) ──
+# NOTE: For NFS mounts, replace hostPath with nfs: section and set the server IP.
+#
+# nfs:
+#   server: 192.168.1.100     # NFS server IP
+#   path: /exports/genomics   # NFS export path
+#
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: colabbio-genomics-pv
+  labels:
+    app: colabbio-genomics
+    env: dev
+spec:
+  capacity:
+    storage: 200Gi
+  accessModes: [ReadWriteMany]  # ReadWriteMany for NFS — multiple pods can read
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-fast-storage
+  hostPath:
+    path: /mnt/colabbio/genomics  # replace with nfs: block for real NFS
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: colabbio-genomics-pvc
+  namespace: colabbio-dev
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: local-fast-storage
+  resources:
+    requests:
+      storage: 200Gi
+  selector:
+    matchLabels:
+      app: colabbio-genomics
+---
+# ── MedVFS output (materialized CSV manifests) ────────────────────────────────
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: colabbio-medvfs-pv-dev
+  labels:
+    app: colabbio-medvfs
+    env: dev
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: local-fast-storage
+  hostPath:
+    path: /mnt/colabbio/medvfs
+    type: DirectoryOrCreate
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: medvfs-data-dev
+  namespace: colabbio-dev
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-fast-storage
+  resources:
+    requests:
+      storage: 5Gi
+  selector:
+    matchLabels:
+      app: colabbio-medvfs
+      env: dev

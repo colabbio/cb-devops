@@ -1,0 +1,70 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# ColabBio RWE Stack — Umbrella Chart Default Values
+# ─────────────────────────────────────────────────────────────────────────────
+# Install:
+#   helm dependency build cb-devops/cluster/charts/rwe-stack/
+#   helm install colabbio-rwe cb-devops/cluster/charts/rwe-stack/ \
+#     --namespace colabbio --create-namespace
+#
+# Minimal install (MedVFS + OMOP only):
+#   helm install colabbio-rwe cb-devops/cluster/charts/rwe-stack/ \
+#     --set omero.enabled=false --set orthanc.enabled=false
+# ─────────────────────────────────────────────────────────────────────────────
+
+# ── Global Settings ─────────────────────────────────────────────────────────
+global:
+  storageClass: local-path         # Override: local-fast-storage, nfs-client, gp3
+  namespace: colabbio
+
+# ── MedVFS (data plane) ────────────────────────────────────────────────────
+medvfs:
+  enabled: true
+  image:
+    repository: colabbio/medvfs
+    tag: "latest"
+  mode: daemonset                  # daemonset | sidecar | standalone
+  vfs:
+    port: 8090
+
+# ── OMOP CDM (PostgreSQL) ──────────────────────────────────────────────────
+omop:
+  enabled: true
+
+
+# ── HAPI FHIR R4 ───────────────────────────────────────────────────────────
+fhir:
+  enabled: true
+
+hapi-fhir:
+  image:
+    tag: latest
+  persistence:
+    size: 10Gi
+
+# ── OMERO (WSI pathology imaging) ──────────────────────────────────────────
+omero:
+  enabled: false                   # Opt-in: enable for pathology studies
+
+# ── Orthanc (DICOM radiology) ──────────────────────────────────────────────
+orthanc:
+  enabled: true
+
+# ── Nextflow (pipeline orchestration) ──────────────────────────────────────
+nextflow:
+  enabled: true
+  serviceAccount:
+    create: true
+    name: nextflow-sa
+  rbac:
+    create: true
+
+# ── Tailscale (multi-node mesh) ────────────────────────────────────────────
+tailscale:
+  enabled: false                   # Opt-in: enable for multi-node GPU
+  authKey: ""                      # tskey-xxx (set via --set or Secret)
+
+# ── NFS Provisioner (shared storage) ──────────────────────────────────────
+nfs:
+  enabled: false                   # Enable if using NFS for cross-node PVCs
+  server: ""                       # Tailscale IP of NFS server
+  path: /mnt/colabbio

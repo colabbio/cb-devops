@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ohdsi-atlas
+description: OHDSI Atlas — Cohort definition UI for ColabBio
+type: application
+version: 0.1.0
+appVersion: "latest"

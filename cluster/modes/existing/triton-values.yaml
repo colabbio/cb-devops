@@ -1,0 +1,7 @@
+modelRepository:
+  pvc:
+    size: 100Gi
+    storageClass: local-fast-storage
+  type: pvc
+service:
+  type: ClusterIP

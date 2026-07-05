@@ -1,0 +1,45 @@
+{{- if .Values.nextflow.enabled }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Values.nextflow.serviceAccount.name | default "nextflow-sa" }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rwe-stack.labels" . | nindent 4 }}
+---
+{{- if .Values.nextflow.rbac.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nextflow-role
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rwe-stack.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "pods/status"]
+    verbs: ["get", "list", "watch", "create", "delete"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "create"]
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nextflow-rolebinding
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "rwe-stack.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nextflow-role
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.nextflow.serviceAccount.name | default "nextflow-sa" }}
+    namespace: {{ .Release.Namespace }}
+{{- end }}
+{{- end }}

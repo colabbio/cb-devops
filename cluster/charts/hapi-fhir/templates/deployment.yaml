@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "hapi-fhir.fullname" . }}
+  labels:
+    app.kubernetes.io/name: {{ include "hapi-fhir.name" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "hapi-fhir.name" . }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "hapi-fhir.name" . }}
+    spec:
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z {{ .Values.db.host }} {{ .Values.db.port | default "5432" }}; do
+                echo "waiting for postgres..."; sleep 3;
+              done
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: hapi.fhir.fhir_version
+              value: "{{ .Values.config.fhirVersion }}"
+            - name: hapi.fhir.allow_external_references
+              value: "{{ .Values.config.allowExternalReferences }}"
+            - name: hapi.fhir.allow_multiple_delete
+              value: "{{ .Values.config.allowMultipleDelete }}"
+            - name: spring.datasource.url
+              value: "jdbc:postgresql://{{ .Values.db.host }}:{{ .Values.db.port | default "5432" }}/{{ .Values.db.name }}"
+            - name: spring.datasource.username
+              value: "{{ .Values.db.user }}"
+            - name: spring.datasource.password
+              {{- if .Values.db.existingSecret }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.db.existingSecret }}
+                  key: OMOP_POSTGRES_PASSWORD
+              {{- else }}
+              value: "{{ .Values.db.password }}"
+              {{- end }}
+            - name: spring.datasource.driver-class-name
+              value: "org.postgresql.Driver"
+            - name: spring.jpa.properties.hibernate.dialect
+              value: "ca.uhn.fhir.jpa.model.dialect.HapiFhirPostgres94Dialect"
+            - name: spring.jpa.hibernate.ddl-auto
+              value: "update"
+          livenessProbe:
+            httpGet:
+              path: /fhir/metadata
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /fhir/metadata
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

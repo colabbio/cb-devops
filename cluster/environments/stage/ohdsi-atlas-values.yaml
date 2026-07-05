@@ -1,0 +1,2 @@
+webapi:
+  url: http://colabbio-ohdsi-webapi:8080/WebAPI

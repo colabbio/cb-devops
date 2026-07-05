@@ -1,0 +1,15 @@
+dependencies:
+- name: medvfs
+  repository: file://../../../../cb-vfs/deployments/helm/medvfs
+  version: 0.1.0
+- name: hapi-fhir
+  repository: file://../hapi-fhir
+  version: 0.1.0
+- name: omero
+  repository: file://../omero
+  version: 0.1.0
+- name: orthanc
+  repository: file://../orthanc
+  version: 0.1.0
+digest: sha256:83da042523f985ba2f3d1bf0a1748a9f97acb4065e18a235a253d0397301adad
+generated: "2026-07-04T06:30:13.102633303-07:00"

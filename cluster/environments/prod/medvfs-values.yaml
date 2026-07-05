@@ -1,0 +1,4 @@
+config:
+  storage:
+    pvcName: medvfs-data-prod
+    type: pvc

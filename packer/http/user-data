@@ -1,0 +1,18 @@
+#cloud-config
+autoinstall:
+  version: 1
+  locale: en_US.UTF-8
+  keyboard:
+    layout: us
+  identity:
+    hostname: colabbio-edge
+    username: ubuntu
+    password: "$6$9Ro57T8AdiLur9l4$jMpLEKcLO9Z/7TUgPplz/NZQK7PVv/v3noz85/xrkw28W4lbr18GY/UgI6sQl2se8hJMF3ak6XrrisftZkaJu."
+  ssh:
+    install-server: true
+    allow-pw: true
+  storage:
+    layout:
+      name: direct
+  late-commands:
+    - echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/ubuntu

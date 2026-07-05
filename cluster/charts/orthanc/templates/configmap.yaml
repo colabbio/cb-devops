@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "orthanc.fullname" . }}-config
+  labels:
+    {{- include "orthanc.labels" . | nindent 4 }}
+data:
+  orthanc.json: |
+    {
+      "Name": {{ .Values.config.name | quote }},
+      "HttpServerEnabled": true,
+      "HttpPort": {{ .Values.config.httpPort }},
+      "DicomPort": {{ .Values.config.dicomPort }},
+      "AuthenticationEnabled": {{ .Values.config.authenticationEnabled }},
+      "RemoteAccessAllowed": true,
+      "SslEnabled": false,
+      "StorageDirectory": "/var/lib/orthanc/db",
+      "Plugins": ["/usr/share/orthanc/plugins"],
+      "DicomWeb": {
+        "Enable": {{ .Values.config.dicomweb.enabled }},
+        "Root": {{ .Values.config.dicomweb.root | quote }},
+        "EnableWado": {{ .Values.config.dicomweb.enableWado }},
+        "WadoRoot": {{ .Values.config.dicomweb.wadoRoot | quote }},
+        "Ssl": false,
+        "QidoCaseSensitive": false,
+        "Host": "localhost",
+        "PublicRoot": {{ .Values.config.dicomweb.root | quote }}
+      },
+      "PostgreSQL": {
+        "EnableIndex": true,
+        "EnableStorage": false,
+        "Host": "{{ .Values.db.host }}",
+        "Port": {{ .Values.db.port | default 5432 }},
+        "Database": {{ .Values.db.name | quote }},
+        "Username": {{ .Values.db.user | quote }},
+        "Password": {{ .Values.db.password | quote }}
+      },
+      "HttpTimeout": 60,
+      "LuaScripts": []
+    }
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "orthanc.fullname" . }}-auth
+  labels:
+    {{- include "orthanc.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  registered_users: |
+    {"{{ .Values.auth.adminUser }}": "{{ .Values.auth.adminPassword }}"}
+  postgresql_password: {{ .Values.db.password | quote }}

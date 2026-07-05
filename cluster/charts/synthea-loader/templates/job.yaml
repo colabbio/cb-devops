@@ -1,0 +1,33 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: synthea-loader-job
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: synthea-loader
+          image: python:3.11-slim
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              pip install --no-cache-dir requests psycopg2-binary
+              python /scripts/load_synthea.py
+          env:
+            - name: OMOP_DSN
+              value: "postgresql://omop_user:admin_password@colabbio-db-rw:5432/omop_cdm"
+            - name: FHIR_ENDPOINT
+              value: "http://colabbio-hapi-fhir:8080/fhir"
+            - name: PATIENT_COUNT
+              value: "100"
+          volumeMounts:
+            - name: script-vol
+              mountPath: /scripts
+      volumes:
+        - name: script-vol
+          configMap:
+            name: synthea-loader-script

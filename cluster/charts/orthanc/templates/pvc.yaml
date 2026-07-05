@@ -1,0 +1,17 @@
+{{- $env := .Values.env | default "dev" }}
+{{- $pvcSize := index .Values.persistence.size $env }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "orthanc.fullname" . }}-storage
+  labels:
+    {{- include "orthanc.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - {{ .Values.persistence.accessMode }}
+  {{- if .Values.persistence.storageClass }}
+  storageClassName: {{ .Values.persistence.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $pvcSize }}

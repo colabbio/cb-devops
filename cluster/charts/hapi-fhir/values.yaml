@@ -1,0 +1,47 @@
+# HAPI FHIR Helm Values
+# Override in skaffold.yaml setValues or via -f values-dev.yaml
+
+image:
+  repository: hapiproject/hapi
+  tag: latest
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+service:
+  type: ClusterIP
+  port: 8080
+
+ingress:
+  enabled: false
+  # annotations:
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+  # host: fhir.colabbio.local
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: 2000m
+    memory: 4Gi
+
+persistence:
+  enabled: true
+  storageClass: local-fast-storage
+  size: 10Gi
+  accessMode: ReadWriteOnce
+
+# HAPI spring config (via env vars)
+config:
+  fhirVersion: R4
+  allowExternalReferences: "true"
+  allowMultipleDelete: "true"
+
+# Database connection settings (pointing to ColabBio consolidated CNPG cluster)
+db:
+  host: "colabbio-db-rw" # CNPG RW service
+  port: 5432
+  name: "hapi_db"
+  user: "hapi_user"
+  password: "hapi_dev_pass" # In production, this should come from a secret

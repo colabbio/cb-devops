@@ -1,0 +1,20 @@
+{
+  "resourceType": "Patient",
+  "identifier": [
+    {
+      "system": "http://colabbio.local/mrn",
+      "value": "MRN-12345"
+    }
+  ],
+  "name": [
+    {
+      "family": "Pérez",
+      "given": [
+        "Juan",
+        "Carlos"
+      ]
+    }
+  ],
+  "gender": "male",
+  "birthDate": "1980-01-01"
+}

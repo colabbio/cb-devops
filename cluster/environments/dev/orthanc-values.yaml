@@ -1,0 +1,8 @@
+auth:
+  adminPassword: orthanc
+env: dev
+ingress:
+  enabled: false
+postgresql:
+  auth:
+    password: orthanc

@@ -1,0 +1,63 @@
+{{- if .Values.tailscale.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: tailscale
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: tailscale
+    {{- include "rwe-stack.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app: tailscale
+  template:
+    metadata:
+      labels:
+        app: tailscale
+    spec:
+      hostNetwork: true
+      serviceAccountName: tailscale
+      containers:
+        - name: tailscale
+          image: tailscale/tailscale:latest
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN", "NET_RAW"]
+          env:
+            - name: TS_AUTHKEY
+              valueFrom:
+                secretKeyRef:
+                  name: tailscale-auth
+                  key: TS_AUTHKEY
+            - name: TS_KUBE_SECRET
+              value: "tailscale-state"
+            - name: TS_USERSPACE
+              value: "false"
+            - name: TS_HOSTNAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          volumeMounts:
+            - name: dev-tun
+              mountPath: /dev/net/tun
+      volumes:
+        - name: dev-tun
+          hostPath:
+            path: /dev/net/tun
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tailscale
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: tailscale-auth
+  namespace: {{ .Release.Namespace }}
+type: Opaque
+stringData:
+  TS_AUTHKEY: {{ .Values.tailscale.authKey | quote }}
+{{- end }}

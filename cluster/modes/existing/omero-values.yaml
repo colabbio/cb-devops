@@ -1,0 +1,7 @@
+postgresql:
+  primary:
+    persistence:
+      storageClass: local-fast-storage
+server:
+  persistence:
+    storageClass: local-fast-storage

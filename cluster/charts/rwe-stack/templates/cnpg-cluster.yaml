@@ -1,0 +1,24 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: colabbio-db
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: colabbio-db
+    app.kubernetes.io/part-of: colabbio-rwe
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:16
+  bootstrap:
+    initdb:
+      database: omop_cdm
+      owner: omop_user
+      # Generate additional users and databases for the consolidated architecture
+      postInitApplicationSQL:
+        - CREATE USER hapi_user WITH PASSWORD 'hapi_dev_pass';
+        - CREATE DATABASE hapi_db OWNER hapi_user;
+        - CREATE USER omero WITH PASSWORD 'omero';
+        - CREATE DATABASE omero OWNER omero;
+  storage:
+    size: 50Gi
+    storageClass: {{ .Values.global.storageClass }}

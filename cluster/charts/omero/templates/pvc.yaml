@@ -1,0 +1,18 @@
+{{/* PVC para OMERO ManagedRepository (almacena WSI originales) */}}
+{{- if .Values.server.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-server-data
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-server
+    component: omero-managed-repo
+spec:
+  accessModes:
+    - {{ .Values.server.persistence.accessMode }}
+  storageClassName: {{ .Values.server.persistence.storageClass }}
+  resources:
+    requests:
+      storage: {{ .Values.server.persistence.size }}
+{{- end }}

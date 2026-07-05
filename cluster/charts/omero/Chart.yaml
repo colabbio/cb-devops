@@ -1,0 +1,8 @@
+apiVersion: v2
+name: omero
+description: |
+  OMERO.server + OMERO.web for ColabBio WSI clinical image management.
+  Includes iviewer plugin for tile streaming in Flutter WebView.
+type: application
+version: 0.1.0
+appVersion: "5"

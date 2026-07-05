@@ -1,0 +1,6 @@
+apiVersion: v2
+name: ohdsi-webapi
+description: OHDSI WebAPI — REST layer over OMOP CDM for ColabBio
+type: application
+version: 0.1.0
+appVersion: "latest"

@@ -1,0 +1,2 @@
+persistence:
+  storageClass: local-fast-storage

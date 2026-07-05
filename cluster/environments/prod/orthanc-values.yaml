@@ -1,0 +1,9 @@
+auth:
+  existingSecret: colabbio-orthanc-secrets
+env: prod
+ingress:
+  enabled: true
+  host: dicom.colabbio.hospital.net
+postgresql:
+  auth:
+    existingSecret: colabbio-orthanc-secrets

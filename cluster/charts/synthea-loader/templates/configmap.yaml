@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: synthea-loader-script
+data:
+  load_synthea.py: |
+{{ .Files.Get "files/load_synthea.py" | indent 4 }}

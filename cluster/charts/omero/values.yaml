@@ -1,0 +1,77 @@
+# OMERO Helm Values — ColabBio
+# Compatible con skaffold.yaml perfiles dev / stage / prod
+
+server:
+  image:
+    repository: openmicroscopy/omero-server
+    tag: "5"
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  rootPassword: "omero"  # Sobreescribir con existingSecret en stage/prod
+
+  # OMERO.server se conecta a PostgreSQL
+  db:
+    host: "colabbio-db-rw"  # Conexión al clúster unificado CNPG
+    port: 5432
+    name: omero
+    user: omero
+    existingSecret: ""  # colabbio-db-secrets en stage/prod
+    passwordKey: OMERO_POSTGRES_PASSWORD
+
+  service:
+    type: ClusterIP
+    icePort: 4063
+    iceSslPort: 4064
+
+  resources:
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+    limits:
+      cpu: 4000m
+      memory: 8Gi
+
+  # PVC para OMERO ManagedRepository (WSI files)
+  persistence:
+    enabled: true
+    storageClass: local-fast-storage
+    size: 200Gi        # Ajustar según volumen de WSI en producción
+    accessMode: ReadWriteOnce
+    mountPath: /OMERO
+
+  ulimits:
+    nofile:
+      soft: 8192
+      hard: 65536
+
+web:
+  image:
+    repository: openmicroscopy/omero-web-standalone
+    tag: "5"
+    pullPolicy: IfNotPresent
+
+  replicaCount: 1
+
+  service:
+    type: ClusterIP
+    port: 4080
+
+  ingress:
+    enabled: false
+    # En MicroK8s activar e.g.:
+    # enabled: true
+    # host: omero.colabbio.local
+    # annotations:
+    #   nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    #   nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+

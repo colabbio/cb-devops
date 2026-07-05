@@ -1,0 +1,88 @@
+# ColabBio Orthanc Helm values
+# Orthanc 26.6.1 — DICOMweb-enabled DICOM RWE server
+
+image:
+  repository: orthancteam/orthanc
+  tag: "26.6.1"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# ─── Service ──────────────────────────────────────────────────────────────────
+service:
+  type: ClusterIP
+  httpPort: 8042      # REST API + DICOMweb
+  dimsePort: 4242     # DICOM DIMSE (C-STORE inbound from hospital PACS)
+
+# ─── Ingress (enable in stage/prod for external PACS connectivity) ─────────────
+ingress:
+  enabled: false
+  className: "nginx"
+  host: orthanc.colabbio.internal
+  tls: false
+
+# ─── Storage ──────────────────────────────────────────────────────────────────
+persistence:
+  enabled: true
+  storageClass: ""        # "" = cluster default (microk8s: hostpath)
+  accessMode: ReadWriteOnce
+  size:
+    dev: 20Gi
+    stage: 100Gi
+    prod: 500Gi
+
+# ─── PostgreSQL subchart (index only — DICOM pixels on PVC) ───────────────────
+db:
+  host: colabbio-db-rw
+  port: 5432
+  name: orthanc
+  user: orthanc
+  password: orthanc
+
+# ─── Orthanc configuration ────────────────────────────────────────────────────
+config:
+  name: "ColabBio RWE DICOM Server"
+  authenticationEnabled: true
+  # DICOMweb plugin
+  dicomweb:
+    enabled: true
+    root: "/dicom-web/"
+    enableWado: true
+    wadoRoot: "/wado"
+  # Accepted DICOM AE Titles (for DIMSE federation)
+  dicomAet: "COLABBIO"
+  dicomPort: 4242
+  httpPort: 8042
+
+# ─── Credentials (override via K8s secret in prod) ────────────────────────────
+auth:
+  adminUser: admin
+  adminPassword: orthanc       # dev default — override via secretRef in prod
+  # secretRef: colabbio-orthanc-secrets   # uncomment for prod
+
+# ─── Resources ────────────────────────────────────────────────────────────────
+resources:
+  dev:
+    requests:
+      cpu: 500m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  stage:
+    requests:
+      cpu: "1"
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 4Gi
+  prod:
+    requests:
+      cpu: "2"
+      memory: 2Gi
+    limits:
+      cpu: "8"
+      memory: 8Gi
+
+# ─── Environment ──────────────────────────────────────────────────────────────
+env: dev   # dev | stage | prod — controls sizing

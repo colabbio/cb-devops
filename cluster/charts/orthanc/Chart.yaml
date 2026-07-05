@@ -1,0 +1,19 @@
+apiVersion: v2
+name: orthanc
+description: |
+  Orthanc DICOM Server — ColabBio RWE (Real World Evidence) deployment.
+  Provides DICOMweb REST API (QIDO-RS / WADO-RS / STOW-RS) for the MedVFS
+  orthanc adapter. Supports both standalone RWE mode and federated PACS proxy.
+type: application
+version: 0.1.0
+appVersion: "24.5.3"
+keywords:
+  - dicom
+  - dicomweb
+  - orthanc
+  - pacs
+  - radiology
+  - rwe
+maintainers:
+  - name: ColabBio Team
+    email: devops@colabbio.io

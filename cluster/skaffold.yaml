@@ -1,0 +1,209 @@
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata:
+  name: colabbio-cluster-setup
+requires:
+- path: ../../cb_path_viewer
+build:
+  artifacts:
+  - image: colabbio/medvfs
+    context: ../../cb-vfs
+    docker:
+      dockerfile: Dockerfile
+manifests:
+  rawYaml:
+  - local-fast-storage.yaml
+deploy:
+  kubectl: {}
+profiles:
+- name: dev
+  manifests:
+    rawYaml:
+    - 01-namespaces.yaml
+    - 06-static-pvs.yaml
+  deploy:
+    kubectl: {}
+    helm:
+      releases:
+      - name: colabbio-omop-postgres
+        namespace: colabbio-dev
+        remoteChart: postgresql
+        repo: https://charts.bitnami.com/bitnami
+        wait: true
+        valuesFiles:
+        - environments/dev/omop-postgres-values.yaml
+        - modes/existing/omop-postgres-values.yaml
+      - name: colabbio-hapi-fhir
+        namespace: colabbio-dev
+        chartPath: charts/hapi-fhir
+        wait: true
+        valuesFiles:
+        - environments/dev/hapi-fhir-values.yaml
+        - modes/existing/hapi-fhir-values.yaml
+      - name: colabbio-medvfs
+        namespace: colabbio-dev
+        chartPath: ../../cb-vfs/deployments/helm/medvfs
+        wait: false
+        valuesFiles:
+        - environments/dev/medvfs-values.yaml
+      - name: colabbio-omero
+        namespace: colabbio-dev
+        chartPath: charts/omero
+        wait: true
+        valuesFiles:
+        - environments/dev/omero-values.yaml
+        - modes/existing/omero-values.yaml
+      - name: colabbio-orthanc
+        namespace: colabbio-dev
+        chartPath: charts/orthanc
+        wait: true
+        valuesFiles:
+        - environments/dev/orthanc-values.yaml
+        - modes/existing/orthanc-values.yaml
+      - name: colabbio-mlflow
+        namespace: colabbio-dev
+        remoteChart: mlflow
+        repo: https://community-charts.github.io/helm-charts
+        wait: true
+        valuesFiles:
+        - environments/dev/mlflow-values.yaml
+        - modes/existing/mlflow-values.yaml
+      - name: colabbio-triton
+        namespace: colabbio-dev
+        chartPath: charts/triton
+        wait: true
+        valuesFiles:
+        - environments/dev/triton-values.yaml
+        - modes/existing/triton-values.yaml
+- name: stage
+  manifests:
+    rawYaml:
+    - 01-namespaces.yaml
+    - 06-static-pvs.yaml
+  deploy:
+    kubectl: {}
+    helm:
+      releases:
+      - name: colabbio-omop-postgres
+        namespace: colabbio-stage
+        remoteChart: postgresql
+        repo: https://charts.bitnami.com/bitnami
+        wait: true
+        valuesFiles:
+        - environments/stage/omop-postgres-values.yaml
+        - modes/existing/omop-postgres-values.yaml
+      - name: colabbio-hapi-fhir
+        namespace: colabbio-stage
+        chartPath: charts/hapi-fhir
+        wait: true
+      - name: colabbio-ohdsi-webapi
+        namespace: colabbio-stage
+        chartPath: charts/ohdsi-webapi
+        wait: true
+        valuesFiles:
+        - environments/stage/ohdsi-webapi-values.yaml
+      - name: colabbio-ohdsi-atlas
+        namespace: colabbio-stage
+        chartPath: charts/ohdsi-atlas
+        wait: true
+        valuesFiles:
+        - environments/stage/ohdsi-atlas-values.yaml
+      - name: colabbio-medvfs
+        namespace: colabbio-stage
+        chartPath: ../../cb-vfs/deployments/helm/medvfs
+        wait: false
+        valuesFiles:
+        - environments/stage/medvfs-values.yaml
+      - name: colabbio-omero
+        namespace: colabbio-stage
+        chartPath: charts/omero
+        wait: true
+        valuesFiles:
+        - environments/stage/omero-values.yaml
+        - modes/existing/omero-values.yaml
+      - name: colabbio-orthanc
+        namespace: colabbio-stage
+        chartPath: charts/orthanc
+        wait: true
+        valuesFiles:
+        - environments/stage/orthanc-values.yaml
+        - modes/existing/orthanc-values.yaml
+      - name: colabbio-mlflow
+        namespace: colabbio-stage
+        remoteChart: mlflow
+        repo: https://community-charts.github.io/helm-charts
+        wait: true
+        valuesFiles:
+        - environments/stage/mlflow-values.yaml
+        - modes/existing/mlflow-values.yaml
+      - name: colabbio-triton
+        namespace: colabbio-stage
+        chartPath: charts/triton
+        wait: true
+        valuesFiles:
+        - environments/stage/triton-values.yaml
+        - modes/existing/triton-values.yaml
+- name: prod
+  manifests:
+    rawYaml:
+    - 01-namespaces.yaml
+    - 06-static-pvs.yaml
+  deploy:
+    kubectl: {}
+    helm:
+      releases:
+      - name: colabbio-omop-postgres
+        namespace: colabbio-prod
+        remoteChart: postgresql
+        repo: https://charts.bitnami.com/bitnami
+        wait: true
+        valuesFiles:
+        - environments/prod/omop-postgres-values.yaml
+        - modes/existing/omop-postgres-values.yaml
+      - name: colabbio-hapi-fhir
+        namespace: colabbio-prod
+        chartPath: charts/hapi-fhir
+        wait: true
+      - name: colabbio-ohdsi-webapi
+        namespace: colabbio-prod
+        chartPath: charts/ohdsi-webapi
+        wait: true
+      - name: colabbio-ohdsi-atlas
+        namespace: colabbio-prod
+        chartPath: charts/ohdsi-atlas
+        wait: true
+      - name: colabbio-medvfs
+        namespace: colabbio-prod
+        chartPath: ../../cb-vfs/deployments/helm/medvfs
+        wait: false
+        valuesFiles:
+        - environments/prod/medvfs-values.yaml
+      - name: colabbio-omero
+        namespace: colabbio-prod
+        chartPath: charts/omero
+        wait: true
+        valuesFiles:
+        - environments/prod/omero-values.yaml
+        - modes/existing/omero-values.yaml
+      - name: colabbio-orthanc
+        namespace: colabbio-prod
+        chartPath: charts/orthanc
+        wait: true
+        valuesFiles:
+        - environments/prod/orthanc-values.yaml
+        - modes/existing/orthanc-values.yaml
+      - name: colabbio-mlflow
+        namespace: colabbio-prod
+        remoteChart: mlflow
+        repo: https://community-charts.github.io/helm-charts
+        wait: true
+        valuesFiles:
+        - environments/prod/mlflow-values.yaml
+        - modes/existing/mlflow-values.yaml
+      - name: colabbio-triton
+        namespace: colabbio-prod
+        chartPath: charts/triton
+        wait: true
+        valuesFiles:
+        - environments/prod/triton-values.yaml
+        - modes/existing/triton-values.yaml

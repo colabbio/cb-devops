@@ -1,0 +1,54 @@
+apiVersion: v2
+name: colabbio-rwe-stack
+description: |
+  ColabBio RWE On-Edge Platform — Complete clinical AI stack.
+  Deploys MedVFS, OMOP (PostgreSQL), HAPI FHIR, OMERO, Orthanc,
+  and orchestration tools (Nextflow, Tailscale) in a single release.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+
+keywords:
+  - colabbio
+  - rwe
+  - clinical-ai
+  - medvfs
+  - omop
+  - fhir
+  - dicom
+  - pathology
+
+home: https://colabbio.com
+maintainers:
+  - name: ColabBio Team
+    email: devops@colabbio.io
+
+# ── Sub-chart dependencies ──────────────────────────────────────────────────
+# Each dependency can be toggled via `<alias>.enabled` in values.yaml.
+# Local charts use file:// references; in production these would point
+# to a Helm repo (e.g., https://charts.colabbio.com).
+dependencies:
+  # Core: MedVFS data plane
+  - name: medvfs
+    version: "0.1.0"
+    repository: "file://../../../../cb-vfs/deployments/helm/medvfs"
+    condition: medvfs.enabled
+
+
+  # Clinical: HAPI FHIR R4
+  - name: hapi-fhir
+    version: "0.1.0"
+    repository: "file://../hapi-fhir"
+    condition: fhir.enabled
+
+  # Imaging: OMERO (WSI pathology)
+  - name: omero
+    version: "0.1.0"
+    repository: "file://../omero"
+    condition: omero.enabled
+
+  # Imaging: Orthanc DICOM (radiology)
+  - name: orthanc
+    version: "0.1.0"
+    repository: "file://../orthanc"
+    condition: orthanc.enabled

@@ -1,0 +1,87 @@
+# ColabBio — OMERO Stack (local dev)
+# OMERO.server 5.x + PostgreSQL + OMERO.web-standalone
+#
+# Inicio:
+#   docker compose -f docker-compose.omero.yml up -d
+#
+# URLs:
+#   OMERO.web:    http://localhost:4080   (root / omero)
+#   OMERO Ice:    localhost:4063-4064     (para clientes Ice/Python)
+#
+# Tiempo de arranque: ~3-5 min (OMERO inicializa el schema en el primer boot)
+
+services:
+
+  # ─── PostgreSQL para OMERO ───────────────────────────────────────────────
+  omero-postgres:
+    image: postgres:16-alpine
+    container_name: colabbio-omero-postgres
+    environment:
+      POSTGRES_USER: omero
+      POSTGRES_DB: omero
+      POSTGRES_PASSWORD: omero
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - omero-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omero -d omero"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - omero-net
+
+  # ─── OMERO.server ────────────────────────────────────────────────────────
+  omero-server:
+    image: openmicroscopy/omero-server:5
+    container_name: colabbio-omero-server
+    depends_on:
+      omero-postgres:
+        condition: service_healthy
+    environment:
+      CONFIG_omero_db_host: omero-postgres
+      CONFIG_omero_db_user: omero
+      CONFIG_omero_db_pass: omero
+      CONFIG_omero_db_name: omero
+      ROOTPASS: omero
+    ports:
+      - "4063:4063"    # OMERO Ice plain
+      - "4064:4064"    # OMERO Ice SSL
+    volumes:
+      - omero-data:/OMERO
+    ulimits:
+      nofile:
+        soft: 8192
+        hard: 65536
+    healthcheck:
+      test: ["CMD-SHELL", "omero admin status 2>/dev/null || exit 1"]
+      interval: 30s
+      timeout: 15s
+      retries: 10
+      start_period: 180s
+    networks:
+      - omero-net
+
+  # ─── OMERO.web standalone (incluye iviewer y static files) ──────────────
+  omero-web:
+    image: openmicroscopy/omero-web-standalone:5
+    container_name: colabbio-omero-web
+    depends_on:
+      omero-server:
+        condition: service_healthy
+    environment:
+      OMEROHOST: omero-server
+      # Plugins opcionales (iviewer ya incluido en web-standalone)
+      # CONFIG_omero_web_apps_append: omero_iviewer
+    ports:
+      - "4080:4080"
+    networks:
+      - omero-net
+
+volumes:
+  omero-db:
+  omero-data:
+
+networks:
+  omero-net:
+    name: colabbio-omero-net
