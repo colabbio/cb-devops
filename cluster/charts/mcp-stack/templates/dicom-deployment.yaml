@@ -1,0 +1,62 @@
+{{- if .Values.mcpDicom.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mcp-stack.fullname" . }}-dicom
+  labels:
+    {{- include "mcp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Values.mcpDicom.name }}
+    app.kubernetes.io/component: mcp-dicom
+spec:
+  replicas: {{ .Values.mcpDicom.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Values.mcpDicom.name }}
+      app.kubernetes.io/component: mcp-dicom
+  template:
+    metadata:
+      labels:
+        {{- include "mcp-stack.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ .Values.mcpDicom.name }}
+        app.kubernetes.io/component: mcp-dicom
+    spec:
+      containers:
+        - name: mcp-dicom
+          image: "{{ .Values.mcpDicom.image.repository }}:{{ .Values.mcpDicom.image.tag }}"
+          imagePullPolicy: {{ .Values.mcpDicom.image.pullPolicy }}
+          {{- if .Values.mcpDicom.command }}
+          command:
+            {{- toYaml .Values.mcpDicom.command | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcpDicom.args }}
+          args:
+            {{- toYaml .Values.mcpDicom.args | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http-sse
+              containerPort: {{ .Values.mcpDicom.service.targetPort }}
+              protocol: TCP
+          env:
+            {{- range $key, $val := .Values.mcpDicom.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}
+            {{- range $key, $secretRef := .Values.mcpDicom.secretEnv }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretRef.secretName }}
+                  key: {{ $secretRef.secretKey }}
+                  optional: true
+            {{- end }}
+          {{- if .Values.mcpDicom.readinessProbe }}
+          readinessProbe:
+            {{- toYaml .Values.mcpDicom.readinessProbe | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcpDicom.livenessProbe }}
+          livenessProbe:
+            {{- toYaml .Values.mcpDicom.livenessProbe | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.mcpDicom.resources | nindent 12 }}
+{{- end }}

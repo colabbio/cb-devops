@@ -1,0 +1,26 @@
+# Values for mcp-stack when running against LOCAL cluster services
+
+mcpOmop:
+  enabled: true
+  env:
+    OMOP_DB_HOST: "colabbio-omop-postgres"
+    OMOP_DB_PORT: "5432"
+    OMOP_DB_NAME: "omop"
+    OMOP_DB_USER: "colabbio"
+    OMOP_CDM_SCHEMA: "cdm"
+    OMOP_VOCAB_SCHEMA: "vocab"
+  secretEnv:
+    OMOP_DB_PASSWORD:
+      secretName: "cb-omop-credentials"
+      secretKey: "password"
+
+mcpDicom:
+  enabled: true
+  env:
+    DICOM_PACS_URL: "http://colabbio-orthanc:8042"
+    DICOM_WADO_URI: "/dicom-web"
+    DICOM_AET_TITLE: "COLABBIO_LOCAL"
+  secretEnv:
+    DICOM_BEARER_TOKEN:
+      secretName: "cb-pacs-credentials"
+      secretKey: "token"

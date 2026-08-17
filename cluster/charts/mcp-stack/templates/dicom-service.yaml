@@ -1,0 +1,20 @@
+{{- if .Values.mcpDicom.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mcp-stack.fullname" . }}-dicom
+  labels:
+    {{- include "mcp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Values.mcpDicom.name }}
+    app.kubernetes.io/component: mcp-dicom
+spec:
+  type: {{ .Values.mcpDicom.service.type }}
+  ports:
+    - port: {{ .Values.mcpDicom.service.port }}
+      targetPort: http-sse
+      protocol: TCP
+      name: http-sse
+  selector:
+    app.kubernetes.io/name: {{ .Values.mcpDicom.name }}
+    app.kubernetes.io/component: mcp-dicom
+{{- end }}

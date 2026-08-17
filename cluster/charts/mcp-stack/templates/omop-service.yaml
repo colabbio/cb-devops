@@ -1,0 +1,20 @@
+{{- if .Values.mcpOmop.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mcp-stack.fullname" . }}-omop
+  labels:
+    {{- include "mcp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Values.mcpOmop.name }}
+    app.kubernetes.io/component: mcp-omop
+spec:
+  type: {{ .Values.mcpOmop.service.type }}
+  ports:
+    - port: {{ .Values.mcpOmop.service.port }}
+      targetPort: http-sse
+      protocol: TCP
+      name: http-sse
+  selector:
+    app.kubernetes.io/name: {{ .Values.mcpOmop.name }}
+    app.kubernetes.io/component: mcp-omop
+{{- end }}

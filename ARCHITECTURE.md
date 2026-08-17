@@ -57,13 +57,23 @@
 | **CanDIG** | NFS/S3 | API de acceso a datos genómicos privados |
 | **HTSlib/Samtools** | Local/NFS | Acceso VCF/CRAM/BAM |
 
-### 5. DICOM/WSI Layer (v4) — Planificado
+### 5. DICOM/WSI Layer (v4)
 
 | Componente | Imagen | Descripción |
 |---|---|---|
 | **Orthanc** | `jodogne/orthanc` | PACS DICOM open source + DICOMweb |
 | **OpenSlide** | library | Lectura de imágenes WSI (SVS, NDPI, MRXS) |
 | **PixelMed** | `pixelmed/pixelmedserver` | Servidor DICOM-SR + SR viewer |
+
+### 6. Model Context Protocol (MCP) Layer — `charts/mcp-stack`
+
+Proporciona herramientas estandarizadas de contexto e interoperabilidad clínica para el **AI Companion** y flujos **LangGraph4j**:
+
+| Servidor MCP | Imagen | Puerto | Transporte | Descripción |
+|---|---|---|---|---|
+| **`mcp-omop`** | `ghcr.io/colabbio/mcp-omop` | 8080 | HTTP + SSE | Consultas de cohortes OMOP CDM y vocabularios ATHENA |
+| **`mcp-dicom`** | `ghcr.io/colabbio/mcp-dicom` | 8081 | HTTP + SSE | Búsqueda y metadatos DICOMweb (QIDO-RS / WADO-RS) |
+| **`mcp-fhir`** | In-process en `cb-svc-ai` | 8080 | In-Memory / SSE | Operaciones HAPI FHIR CRUD y consultas especializadas |
 
 ### MLOps & AI Inference (Data Science)
 This layer orchestrates AI model training, versioning, and real-time inference execution.

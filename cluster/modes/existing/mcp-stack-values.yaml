@@ -1,0 +1,26 @@
+# Values for mcp-stack when running against EXISTING hospital infrastructure (e.g., VHIO)
+
+mcpOmop:
+  enabled: true
+  env:
+    OMOP_DB_HOST: "omop-db.hospital.internal"
+    OMOP_DB_PORT: "5432"
+    OMOP_DB_NAME: "ohdsi_cdm"
+    OMOP_DB_USER: "colabbio_extractor"
+    OMOP_CDM_SCHEMA: "cdm54"
+    OMOP_VOCAB_SCHEMA: "vocab"
+  secretEnv:
+    OMOP_DB_PASSWORD:
+      secretName: "hospital-secrets"
+      secretKey: "omop-db-password"
+
+mcpDicom:
+  enabled: true
+  env:
+    DICOM_PACS_URL: "https://vna.hospital.internal/dicom-web"
+    DICOM_WADO_URI: "/studies"
+    DICOM_AET_TITLE: "COLABBIO_PROD"
+  secretEnv:
+    DICOM_BEARER_TOKEN:
+      secretName: "hospital-secrets"
+      secretKey: "pacs-bearer-token"

@@ -1,0 +1,59 @@
+#cloud-config
+# ==============================================================================
+# ColabBio Automated Cloud-Init Template (Multipass / KVM / OpenStack / AWS)
+# ==============================================================================
+
+package_update: true
+packages:
+  - openjdk-21-jre-headless
+  - docker.io
+  - curl
+  - jq
+  - python3-pip
+
+write_files:
+  - path: /etc/colabbio/vfs.yaml
+    permissions: '0644'
+    content: |
+      version: "1.0"
+      project: "cloud-init-tenant-pilot"
+      sources:
+        - id: "hospital-fhir"
+          type: "fhir"
+          endpoint: "http://10.0.0.10:8080/fhir"
+        - id: "institutional-omero"
+          type: "omero"
+          endpoint: "http://10.0.0.20:4080"
+        - id: "research-omop"
+          type: "omop"
+          endpoint: "http://10.0.0.30:8080"
+        - id: "pacs-vna"
+          type: "orthanc"
+          endpoint: "http://10.0.0.40:8080"
+      storage:
+        type: "local"
+        local_path: "/data/medvfs"
+
+  - path: /etc/systemd/system/colabbio-ai.service
+    permissions: '0644'
+    content: |
+      [Unit]
+      Description=ColabBio Pathologist AI Orchestrator Backend
+      After=network.target
+
+      [Service]
+      Type=simple
+      User=root
+      WorkingDirectory=/opt/colabbio
+      Environment="COLABBIO_VFS_CONFIG_PATH=/etc/colabbio/vfs.yaml"
+      Environment="COLABBIO_STUDY_CONFIG_PATH=/etc/colabbio/study.yaml"
+      ExecStart=/usr/bin/java -jar /opt/colabbio/cb-svc-ai.jar --vfs=/etc/colabbio/vfs.yaml
+      Restart=on-failure
+      RestartSec=10s
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - mkdir -p /opt/colabbio /data/medvfs
+  - systemctl daemon-reload

@@ -1,0 +1,97 @@
+# Default values for mcp-stack chart.
+
+global:
+  transport: sse
+
+# ─── OMOP MCP SERVER CONFIGURATION ───────────────────────────────────────────
+mcpOmop:
+  enabled: true
+  name: mcp-omop
+  replicaCount: 1
+  image:
+    repository: ghcr.io/colabbio/mcp-omop
+    pullPolicy: IfNotPresent
+    tag: "v1.0.0"
+  service:
+    type: ClusterIP
+    port: 8080
+    targetPort: 8080
+  transport: sse
+  env:
+    MCP_TRANSPORT: "sse"
+    MCP_HOST: "0.0.0.0"
+    MCP_PORT: "8080"
+    OMOP_DB_HOST: "colabbio-omop-postgres"
+    OMOP_DB_PORT: "5432"
+    OMOP_DB_NAME: "omop"
+    OMOP_DB_USER: "colabbio"
+    OMOP_CDM_SCHEMA: "cdm"
+    OMOP_VOCAB_SCHEMA: "vocab"
+  secretEnv:
+    OMOP_DB_PASSWORD:
+      secretName: "cb-omop-credentials"
+      secretKey: "password"
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 200m
+      memory: 256Mi
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8080
+    initialDelaySeconds: 15
+    periodSeconds: 20
+
+# ─── DICOM MCP SERVER CONFIGURATION ──────────────────────────────────────────
+mcpDicom:
+  enabled: true
+  name: mcp-dicom
+  replicaCount: 1
+  image:
+    repository: ghcr.io/colabbio/mcp-dicom
+    pullPolicy: IfNotPresent
+    tag: "v1.0.0"
+  service:
+    type: ClusterIP
+    port: 8081
+    targetPort: 8081
+  transport: sse
+  env:
+    MCP_TRANSPORT: "sse"
+    MCP_HOST: "0.0.0.0"
+    MCP_PORT: "8081"
+    DICOM_PACS_URL: "http://colabbio-orthanc:8042"
+    DICOM_WADO_URI: "/dicom-web"
+    DICOM_AET_TITLE: "COLABBIO_MCP"
+  secretEnv:
+    DICOM_BEARER_TOKEN:
+      secretName: "cb-pacs-credentials"
+      secretKey: "token"
+  resources:
+    limits:
+      cpu: 500m
+      memory: 512Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+  readinessProbe:
+    httpGet:
+      path: /health
+      port: 8081
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: 8081
+    initialDelaySeconds: 15
+    periodSeconds: 20

@@ -1,4 +1,7 @@
 *.tar.gz
 *.ova
 *.qcow2
+*.snap
+*.assert
+scripts/extracted-snaps/
 output-colabbio/

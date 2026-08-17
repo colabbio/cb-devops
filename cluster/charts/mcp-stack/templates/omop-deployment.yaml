@@ -1,0 +1,62 @@
+{{- if .Values.mcpOmop.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mcp-stack.fullname" . }}-omop
+  labels:
+    {{- include "mcp-stack.labels" . | nindent 4 }}
+    app.kubernetes.io/name: {{ .Values.mcpOmop.name }}
+    app.kubernetes.io/component: mcp-omop
+spec:
+  replicas: {{ .Values.mcpOmop.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ .Values.mcpOmop.name }}
+      app.kubernetes.io/component: mcp-omop
+  template:
+    metadata:
+      labels:
+        {{- include "mcp-stack.labels" . | nindent 8 }}
+        app.kubernetes.io/name: {{ .Values.mcpOmop.name }}
+        app.kubernetes.io/component: mcp-omop
+    spec:
+      containers:
+        - name: mcp-omop
+          image: "{{ .Values.mcpOmop.image.repository }}:{{ .Values.mcpOmop.image.tag }}"
+          imagePullPolicy: {{ .Values.mcpOmop.image.pullPolicy }}
+          {{- if .Values.mcpOmop.command }}
+          command:
+            {{- toYaml .Values.mcpOmop.command | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcpOmop.args }}
+          args:
+            {{- toYaml .Values.mcpOmop.args | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http-sse
+              containerPort: {{ .Values.mcpOmop.service.targetPort }}
+              protocol: TCP
+          env:
+            {{- range $key, $val := .Values.mcpOmop.env }}
+            - name: {{ $key }}
+              value: {{ $val | quote }}
+            {{- end }}
+            {{- range $key, $secretRef := .Values.mcpOmop.secretEnv }}
+            - name: {{ $key }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretRef.secretName }}
+                  key: {{ $secretRef.secretKey }}
+                  optional: true
+            {{- end }}
+          {{- if .Values.mcpOmop.readinessProbe }}
+          readinessProbe:
+            {{- toYaml .Values.mcpOmop.readinessProbe | nindent 12 }}
+          {{- end }}
+          {{- if .Values.mcpOmop.livenessProbe }}
+          livenessProbe:
+            {{- toYaml .Values.mcpOmop.livenessProbe | nindent 12 }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.mcpOmop.resources | nindent 12 }}
+{{- end }}

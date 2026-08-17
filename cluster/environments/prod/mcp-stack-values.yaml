@@ -1,0 +1,27 @@
+# Values for mcp-stack in PROD environment
+
+mcpOmop:
+  enabled: true
+  replicaCount: 3
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 512Mi
+  env:
+    MCP_LOG_LEVEL: "WARN"
+
+mcpDicom:
+  enabled: true
+  replicaCount: 3
+  resources:
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+    requests:
+      cpu: 250m
+      memory: 256Mi
+  env:
+    MCP_LOG_LEVEL: "WARN"

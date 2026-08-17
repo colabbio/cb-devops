@@ -1,0 +1,70 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: platform-reporting-setup-job
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: reporting-setup
+          image: alpine:latest
+          env:
+            - name: TENANT_NAME
+              value: "wsi_mil" # Can be customized per deployment dynamically
+          command:
+            - sh
+            - -c
+            - |
+              echo "Initializing external pathology reporting configurations for tenant: ${TENANT_NAME}..."
+              mkdir -p /data/medvfs/reports/templates
+              mkdir -p /data/medvfs/reports/generated
+              
+              echo "Deploying default Clinical Pathology Report Markdown template to MedVFS..."
+              cat << 'EOF' > /data/medvfs/reports/templates/abmil_pathology_v1.md
+              # Informe de Diagnóstico de Patología Digital
+              **ColabBio AI Platform | Caso de Estudio Pilot abMIL**
+
+              :::patient-info
+              id={model_output.patient_id}
+              :::
+
+              ## 1. Resumen Diagnóstico
+              El análisis automatizado mediante el modelo Attention-Based MIL sobre las imágenes histológicas (WSI) ha arrojado los siguientes resultados a nivel global de la muestra:
+
+              :::score-bar
+              value={model_output.slide_probability_malignant}
+              :::
+
+              ---
+
+              ## 2. Análisis de Interpretabilidad PAC (Polarized Attentional Certainty)
+              El mapa de calor inferior representa la correlación integrada entre la atención del agregador MIL y la certidumbre/dirección de la predicción de cada parche de tejido:
+
+              :::clinical-image
+              src="{model_output.pac_comparison_path}"
+              caption="Heatmap Comparativo: Atención (MIL), Probabilidad local e Interpretabilidad PAC."
+              :::
+
+              ---
+
+              ## 3. Focos de Alta Sospecha Localizada
+              Los siguientes parches han registrado los scores PAC más elevados asociados a la clase Maligna:
+
+              :::table-hotspots
+              :::
+
+              ---
+              **Report generated automatically by ColabBio AI System.**
+              EOF
+              
+              echo "Clinical reporting templates deployed successfully for tenant: ${TENANT_NAME}."
+          volumeMounts:
+            - name: fuse-mount
+              mountPath: /data/medvfs
+      volumes:
+        - name: fuse-mount
+          hostPath:
+            path: /data/medvfs
+            type: DirectoryOrCreate

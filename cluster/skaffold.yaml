@@ -75,6 +75,14 @@ profiles:
         valuesFiles:
         - environments/dev/triton-values.yaml
         - modes/existing/triton-values.yaml
+      - name: colabbio-mcp-stack
+        namespace: colabbio-dev
+        chartPath: charts/mcp-stack
+        wait: true
+        valuesFiles:
+        - environments/dev/mcp-stack-values.yaml
+        - modes/existing/mcp-stack-values.yaml
+
 - name: stage
   manifests:
     rawYaml:
@@ -143,6 +151,14 @@ profiles:
         valuesFiles:
         - environments/stage/triton-values.yaml
         - modes/existing/triton-values.yaml
+      - name: colabbio-mcp-stack
+        namespace: colabbio-stage
+        chartPath: charts/mcp-stack
+        wait: true
+        valuesFiles:
+        - environments/stage/mcp-stack-values.yaml
+        - modes/existing/mcp-stack-values.yaml
+
 - name: prod
   manifests:
     rawYaml:
@@ -207,3 +223,11 @@ profiles:
         valuesFiles:
         - environments/prod/triton-values.yaml
         - modes/existing/triton-values.yaml
+      - name: colabbio-mcp-stack
+        namespace: colabbio-prod
+        chartPath: charts/mcp-stack
+        wait: true
+        valuesFiles:
+        - environments/prod/mcp-stack-values.yaml
+        - modes/existing/mcp-stack-values.yaml
+

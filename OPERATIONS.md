@@ -23,6 +23,7 @@ Todos los componentes de ColabBio pueden desplegarse de **dos formas equivalente
 │ OMERO.web       │ omero-web (4080)    [omero]   │ charts/omero                       │
 │ MedVFS (Go)     │ binary local                  │ charts/medvfs                      │
 │ Synthea Loader  │ synthea-loader      [load]    │ K8s Job (one-shot)                 │
+│ MCP Stack (SSE) │ mcp-stack (8080/8081)         │ charts/mcp-stack                   │
 └─────────────────┴──────────────────────────────┴────────────────────────────────────┘
 ```
 
