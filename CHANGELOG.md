@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.3.0] - 2026-08-19
+
+### Added
+- **Transatlantic 3-VM Multipass Topology**:
+  - Virtual machine orchestration templates for simulating multi-region hospital networks (`slidelab-abmil-vm`, `hosp-edge-1`, `hosp-edge-2`).
+  - Automated provisioning scripts for MedVFS FUSE mounts on edge instances.
+- **Federation Ports & Ingress Hardening**:
+  - Multi-node ingress mapping for Port `:8085` (Federated Hub FedAvg) and edge node ports (`:8090` MedVFS Daemon, `:8091` Edge Trainer).
+
 ## [0.2.0] - 2026-08-17
 
 ### Added
