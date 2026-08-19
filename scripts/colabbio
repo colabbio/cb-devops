@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# ColabBio Unified CLI Entrypoint
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PYTHON_RUNNER="${SCRIPT_DIR}/colabbio_study_runner.py"
+
+if [ "$1" == "study" ]; then
+    shift
+    ACTION="$1"
+    shift
+    SPEC_FILE="$1"
+    shift
+    
+    if [ -z "$SPEC_FILE" ] || [ -z "$ACTION" ]; then
+        echo "Uso: colabbio study [run|train|sync|serve|publish] <study.yaml> [opciones]"
+        echo ""
+        echo "Comandos disponibles:"
+        echo "  run      Ejecuta el ciclo completo (Entrena en GCP -> Sincroniza GCS -> Arranca CPU local)"
+        echo "  train    Trozo 1: Ejecuta solo el entrenamiento en GCP Spot con GPU"
+        echo "  sync     Trozo 2: Sincroniza/descarga solo el modelo desde GCS a la caché local"
+        echo "  serve    Trozo 3: Arranca solo el servidor de inferencia CPU y el visor cb_path_viewer"
+        echo "  publish  Trozo 4: Publica la demo en internet con Tailscale Funnel (HTTPS)"
+        exit 1
+    fi
+
+    python3 "$PYTHON_RUNNER" "$SPEC_FILE" --action "$ACTION" "$@"
+else
+    echo "ColabBio CLI"
+    echo "Uso: colabbio [study] <subcomando> [argumentos]"
+    echo ""
+    echo "Ejemplos:"
+    echo "  colabbio study run cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
+    echo "  colabbio study train cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
+    echo "  colabbio study sync cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
+    echo "  colabbio study serve cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
+    echo "  colabbio study publish cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
+fi
