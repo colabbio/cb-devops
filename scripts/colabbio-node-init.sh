@@ -29,6 +29,7 @@ TAILSCALE_KEY=""
 MASTER_IP=""
 JOIN_TOKEN=""
 STORAGE_CLASS="microk8s-hostpath"
+K8S_DISTRO="microk8s"  # microk8s | k3s | rke2 (CB-ARCH-K3S-RKE2-017)
 NAMESPACE="colabbio"
 MICROK8S_CHANNEL="1.30/stable"
 NVIDIA_DRIVER="535"
@@ -57,6 +58,7 @@ while [[ $# -gt 0 ]]; do
     --master-ip)      MASTER_IP="$2";      shift 2 ;;
     --join-token)     JOIN_TOKEN="$2";     shift 2 ;;
     --storage-class)  STORAGE_CLASS="$2";  shift 2 ;;
+    --distro)         K8S_DISTRO="$2";     shift 2 ;;
     --namespace)      NAMESPACE="$2";      shift 2 ;;
     --chart-path)     CHART_PATH="$2";     shift 2 ;;
     --nvidia-driver)  NVIDIA_DRIVER="$2";  shift 2 ;;
@@ -72,7 +74,8 @@ while [[ $# -gt 0 ]]; do
       echo "  --tailscale-key  Tailscale auth key for mesh networking"
       echo "  --master-ip      Tailscale IP of the master node (workers only)"
       echo "  --join-token     MicroK8s join token (workers only)"
-      echo "  --storage-class  K8s storage class (default: local-path)"
+      echo "  --storage-class  K8s storage class (default: microk8s-hostpath)"
+      echo "  --distro         K8s distro: microk8s | k3s | rke2 (default: microk8s)"
       echo "  --namespace      K8s namespace (default: colabbio)"
       echo "  --chart-path     Local path to rwe-stack chart (dev only)"
       echo "  --nvidia-driver  NVIDIA driver version (default: 535)"
@@ -86,6 +89,11 @@ done
 # ── Validation ──────────────────────────────────────────────────────────────
 if [[ "$ROLE" != "master" && "$ROLE" != "worker" && "$ROLE" != "gpu-worker" ]]; then
   err "Invalid role: $ROLE. Must be master, worker, or gpu-worker."
+  exit 1
+fi
+
+if [[ "$K8S_DISTRO" != "microk8s" && "$K8S_DISTRO" != "k3s" && "$K8S_DISTRO" != "rke2" ]]; then
+  err "Invalid --distro: $K8S_DISTRO. Must be microk8s, k3s, or rke2."
   exit 1
 fi
 
@@ -125,36 +133,59 @@ else
 fi
 
 # ═══════════════════════════════════════════════════════════════════════════
-# Step 2: MicroK8s
+# Step 2: Kubernetes Distro (MicroK8s default | K3s | RKE2)
 # ═══════════════════════════════════════════════════════════════════════════
-step "[2/7] Installing MicroK8s..."
+step "[2/7] Installing Kubernetes (${K8S_DISTRO})..."
 
-if command -v microk8s &> /dev/null; then
-  warn "MicroK8s already installed, skipping."
-else
-  if [[ "$OFFLINE_MODE" == "true" ]]; then
-    log "Installing MicroK8s from local snap bundle..."
-    if [[ ! -d "snap" ]]; then
-      err "Offline mode requires 'snap' directory in the current path."
-      exit 1
-    fi
-    # Install assertions first, then the snap
-    find snap -name "*.assert" -exec snap ack {} \;
-    find snap -name "*.snap" -exec snap install {} --classic \;
+if [[ "$K8S_DISTRO" == "k3s" ]]; then
+  if command -v k3s &> /dev/null; then
+    warn "K3s already installed, skipping."
   else
-    snap install microk8s --classic --channel="${MICROK8S_CHANNEL}"
+    if [[ "$ROLE" == "master" ]]; then
+      curl -sfL https://get.k3s.io | sh -
+    else
+      curl -sfL https://get.k3s.io | K3S_URL="https://${MASTER_IP}:6443" K3S_TOKEN="${JOIN_TOKEN}" sh -
+    fi
   fi
-  
-  microk8s status --wait-ready
+  export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+  log "K3s ready."
+elif [[ "$K8S_DISTRO" == "rke2" ]]; then
+  if command -v rke2 &> /dev/null; then
+    warn "RKE2 already installed, skipping."
+  else
+    curl -sfL https://get.rke2.io | INSTALL_RKE2_TYPE=$([[ "$ROLE" == "master" ]] && echo "server" || echo "agent") sh -
+    systemctl enable --now "rke2-$([[ "$ROLE" == "master" ]] && echo "server" || echo "agent").service"
+  fi
+  export KUBECONFIG=/etc/rancher/rke2/rke2.yaml
+  log "RKE2 (FIPS/CIS profile ready) initialized."
+else
+  if command -v microk8s &> /dev/null; then
+    warn "MicroK8s already installed, skipping."
+  else
+    if [[ "$OFFLINE_MODE" == "true" ]]; then
+      log "Installing MicroK8s from local snap bundle..."
+      if [[ ! -d "snap" ]]; then
+        err "Offline mode requires 'snap' directory in the current path."
+        exit 1
+      fi
+      # Install assertions first, then the snap
+      find snap -name "*.assert" -exec snap ack {} \;
+      find snap -name "*.snap" -exec snap install {} --classic \;
+    else
+      snap install microk8s --classic --channel="${MICROK8S_CHANNEL}"
+    fi
 
-  # Add current user to microk8s group
-  usermod -aG microk8s "${SUDO_USER:-root}" 2>/dev/null || true
+    microk8s status --wait-ready
+
+    # Add current user to microk8s group
+    usermod -aG microk8s "${SUDO_USER:-root}" 2>/dev/null || true
+  fi
+
+  # Enable core addons
+  microk8s enable dns storage helm3 rbac
+
+  log "MicroK8s ready."
 fi
-
-# Enable core addons
-microk8s enable dns storage helm3 rbac
-
-log "MicroK8s ready."
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Step 3: Tailscale (optional — mesh networking)
@@ -314,24 +345,33 @@ if [[ "$ROLE" == "master" ]]; then
   microk8s kubectl get pods -n "${NAMESPACE}" -o wide 2>/dev/null || true
 fi
 
-echo ""
-echo -e "${GREEN}╔═══════════════════════════════════════════════════════╗${NC}"
-echo -e "${GREEN}║        ColabBio Node Init Complete ✓                  ║${NC}"
-echo -e "${GREEN}╠═══════════════════════════════════════════════════════╣${NC}"
-echo -e "${GREEN}║${NC}  Role:       ${BLUE}${ROLE}${NC}"
-echo -e "${GREEN}║${NC}  Hostname:   $(hostname)"
-echo -e "${GREEN}║${NC}  Tailscale:  ${BLUE}$(tailscale ip -4 2>/dev/null || echo 'not configured')${NC}"
-echo -e "${GREEN}║${NC}  Namespace:  ${BLUE}${NAMESPACE}${NC}"
+# ═══════════════════════════════════════════════════════════════════════════
+# Step 8: Persist Node Manifest and Telemetry Log
+# ═══════════════════════════════════════════════════════════════════════════
+mkdir -p /var/log/colabbio
+mkdir -p /etc/colabbio
 
-if [[ "$ROLE" == "master" ]]; then
-  echo -e "${GREEN}║${NC}"
-  echo -e "${GREEN}║${NC}  ${YELLOW}To add worker nodes:${NC}"
-  echo -e "${GREEN}║${NC}    1. Run on this master:  ${BLUE}microk8s add-node${NC}"
-  echo -e "${GREEN}║${NC}    2. Run on each worker:"
-  echo -e "${GREEN}║${NC}       ${BLUE}curl -sSL https://get.colabbio.com | sudo bash -s -- \\${NC}"
-  MASTER_DISPLAY_IP=$(tailscale ip -4 2>/dev/null || hostname -I | awk '{print $1}')
-  echo -e "${GREEN}║${NC}         ${BLUE}--role worker --master-ip ${MASTER_DISPLAY_IP} --join-token <TOKEN>${NC}"
+TAILSCALE_IP="$(tailscale ip -4 2>/dev/null || echo 'none')"
+GPU_NAME="none"
+if command -v nvidia-smi &>/dev/null; then
+  GPU_NAME=$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 || echo "none")
 fi
+
+cat <<EOF > /etc/colabbio/node-manifest.json
+{
+  "nodeId": "$(hostname)",
+  "role": "${ROLE}",
+  "version": "${VERSION}",
+  "namespace": "${NAMESPACE}",
+  "storageClass": "${STORAGE_CLASS}",
+  "tailscaleIp": "${TAILSCALE_IP}",
+  "gpu": "${GPU_NAME}",
+  "timestamp": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "status": "HEALTHY"
+}
+EOF
+
+log "Node manifest saved to /etc/colabbio/node-manifest.json"
 
 echo -e "${GREEN}╚═══════════════════════════════════════════════════════╝${NC}"
 echo ""

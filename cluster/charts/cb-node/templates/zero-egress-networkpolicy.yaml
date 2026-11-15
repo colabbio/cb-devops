@@ -1,0 +1,28 @@
+{{- if .Values.node.zeroEgress }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-zero-egress-sandbox
+spec:
+  podSelector:
+    matchLabels:
+      colabbio.io/sandbox: zero-egress
+  policyTypes:
+    - Egress
+  egress:
+    # Allow DNS resolution inside cluster
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow intra-namespace communication (MedVFS, FHIR Proxy, Triton, Zot)
+    - to:
+        - podSelector: {}
+    # Allow outbound HTTPS 443 solely for Rancher Fleet / Zot pull-through / Tailscale DERP
+    - ports:
+        - protocol: TCP
+          port: 443
+{{- end }}

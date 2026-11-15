@@ -1,0 +1,38 @@
+# ColabBio Federated Hospital Edge Node (CB-SPEC-DISTRIBUTED-NET-001)
+node:
+  tenantId: hospital-lafe
+  region: eu-west
+  zeroEgress: true
+  cohortGrantId: GRANT-2026-LAFE-001
+
+medvfs:
+  enabled: true
+  image:
+    repository: colabbio/medvfs
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 8090
+  mountPath: /tmp/medvfs
+  cacheMaxGb: 50
+
+controlPlane:
+  image:
+    repository: colabbio/cb-svc-ai
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 8080
+
+fhirProxy:
+  enabled: true
+  image:
+    repository: colabbio/cb-svc-fhir-proxy
+    tag: latest
+    pullPolicy: IfNotPresent
+  port: 8088
+  upstreamUrl: "https://sap-ish.lafe.san.gva.es/fhir/r4"
+  anonymizePhi: true
+
+zotRegistry:
+  enabled: true
+  port: 5000
+  remoteHubUrl: "https://registry.colabbio.com"

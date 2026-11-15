@@ -63,8 +63,14 @@ tailscale:
   enabled: false                   # Opt-in: enable for multi-node GPU
   authKey: ""                      # tskey-xxx (set via --set or Secret)
 
-# ── NFS Provisioner (shared storage) ──────────────────────────────────────
-nfs:
-  enabled: false                   # Enable if using NFS for cross-node PVCs
-  server: ""                       # Tailscale IP of NFS server
-  path: /mnt/colabbio
+# ── Keycloak (Enterprise IAM & OIDC Federation) ───────────────────────────
+keycloak:
+  enabled: true                    # Enable Keycloak IAM on-edge / hybrid
+  ingress:
+    enabled: true
+    hosts:
+      - host: colabbio.local
+        paths:
+          - path: /auth
+            pathType: Prefix
+

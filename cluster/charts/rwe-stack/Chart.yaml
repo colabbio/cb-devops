@@ -52,3 +52,10 @@ dependencies:
     version: "0.1.0"
     repository: "file://../orthanc"
     condition: orthanc.enabled
+
+  # Identity & Access Management: Keycloak (OIDC/SAML/Hospital IdP)
+  - name: keycloak
+    version: "0.1.0"
+    repository: "file://../keycloak"
+    condition: keycloak.enabled
+

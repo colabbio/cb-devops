@@ -11,5 +11,8 @@ dependencies:
 - name: orthanc
   repository: file://../orthanc
   version: 0.1.0
-digest: sha256:83da042523f985ba2f3d1bf0a1748a9f97acb4065e18a235a253d0397301adad
-generated: "2026-07-04T06:30:13.102633303-07:00"
+- name: keycloak
+  repository: file://../keycloak
+  version: 0.1.0
+digest: sha256:8190a74cc092164778a747a731099dfcd6f65b2e0589fabcbbd62d127e42d942
+generated: "2026-08-20T13:56:10.205201083-07:00"

@@ -1,0 +1,160 @@
+{
+  "id": "colabbio",
+  "realm": "colabbio",
+  "displayName": "ColabBio Clinical AI & WSI Platform",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": true,
+  "editUsernameAllowed": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "ROLE_PLATFORM_ADMIN",
+        "description": "Platform Super Administrator"
+      },
+      {
+        "name": "ROLE_STUDY_MANAGER",
+        "description": "Clinical Study Manager / Principal Investigator"
+      },
+      {
+        "name": "ROLE_PATHOLOGIST",
+        "description": "Attending Pathologist / Diagnostic Clinician"
+      },
+      {
+        "name": "ROLE_DATA_STEWARD",
+        "description": "Hospital Data Steward / Bioinformatician"
+      },
+      {
+        "name": "ROLE_CLINICAL_AUDITOR",
+        "description": "Clinical Compliance & Privacy Auditor"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "colabbio-backend",
+      "name": "ColabBio Microservices API",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "ColabbioBackendClientSecret2026!",
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": true
+    },
+    {
+      "clientId": "colabbio-frontend",
+      "name": "ColabBio Web & Flutter Frontend",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true,
+      "redirectUris": [
+        "http://localhost:*",
+        "http://127.0.0.1:*",
+        "http://colabbio.local:*",
+        "https://colabbio.local/*",
+        "https://*.tail7e2b28.ts.net/*"
+      ],
+      "webOrigins": [
+        "+"
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin@colabbio.org",
+      "email": "admin@colabbio.org",
+      "firstName": "Super",
+      "lastName": "Admin",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_PLATFORM_ADMIN"
+      ]
+    },
+    {
+      "username": "patologo@hospital.org",
+      "email": "patologo@hospital.org",
+      "firstName": "Dr. Carlos",
+      "lastName": "Martinez",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_PATHOLOGIST"
+      ]
+    },
+    {
+      "username": "investigador@hospital.org",
+      "email": "investigador@hospital.org",
+      "firstName": "Dra. Elena",
+      "lastName": "Gomez",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_STUDY_MANAGER"
+      ]
+    },
+    {
+      "username": "steward@hospital.org",
+      "email": "steward@hospital.org",
+      "firstName": "Data",
+      "lastName": "Steward",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_DATA_STEWARD"
+      ]
+    },
+    {
+      "username": "auditor@hospital.org",
+      "email": "auditor@hospital.org",
+      "firstName": "Clinical",
+      "lastName": "Auditor",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "test1234",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ROLE_CLINICAL_AUDITOR"
+      ]
+    }
+  ]
+}

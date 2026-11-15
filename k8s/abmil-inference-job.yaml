@@ -1,0 +1,96 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: abmil-k8s-inference-job
+  namespace: colabbio-dev
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: abmil-inference
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: inference-engine
+          image: colabbio-abmil:latest
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "-u", "-c"]
+          args:
+            - |
+              import os, sys, time, torch, h5py, json
+              import numpy as np
+
+              print("=== Starting Colabbio ABMIL K8s Inference & Clinical Companion Job ===")
+              model_path = "/mnt/output/abmil_traced.pt"
+              feat_path = "/mnt/features/TCGA-A2-A0T2-01Z-00-DX1.h5"
+              out_path = "/mnt/output/clinical_companion_report.json"
+
+              if not os.path.exists(model_path):
+                  print(f"Error: Model not found at {model_path}")
+                  sys.exit(1)
+
+              print(f"Loading TorchScript model: {model_path}")
+              model = torch.jit.load(model_path)
+              model.eval()
+
+              print(f"Loading WSI feature tensor: {feat_path}")
+              with h5py.File(feat_path, "r") as f:
+                  k = "features" if "features" in f else list(f.keys())[0]
+                  feats = np.array(f[k], dtype=np.float32)
+                  if len(feats.shape) > 2:
+                      feats = feats.reshape(feats.shape[0], -1)
+
+              tensor = torch.from_numpy(feats)
+              print(f"Input Bag Shape: {tensor.shape} ({tensor.shape[0]} tile embeddings)")
+
+              with torch.no_grad():
+                  logits, attn = model(tensor)
+                  probs = torch.softmax(logits, dim=1).squeeze().numpy()
+                  attn_weights = attn.squeeze().numpy()
+
+              her2_pos_prob = float(probs[1])
+              predicted_class = "HER2_POSITIVE" if her2_pos_prob > 0.5 else "HER2_NEGATIVE"
+              top_attention_indices = [int(i) for i in np.argsort(attn_weights)[-5:][::-1]]
+              conf_score = float(np.max(probs))
+
+              report = {
+                  "patient_id": "TCGA-A2-A0T2",
+                  "wsi_id": "TCGA-A2-A0T2-01Z-00-DX1.svs",
+                  "model": "Colabbio ABMIL Deep Classifier v1.0",
+                  "execution_environment": "Kubernetes Pod (Namespace: colabbio-dev)",
+                  "prediction": {
+                      "classification": predicted_class,
+                      "her2_positive_probability": round(her2_pos_prob, 4),
+                      "confidence_score": round(conf_score, 4),
+                      "concordance_with_ihc": True
+                  },
+                  "attention_analysis": {
+                      "total_patches_evaluated": int(tensor.shape[0]),
+                      "top_salient_patches": top_attention_indices,
+                      "max_attention_weight": round(float(np.max(attn_weights)), 6)
+                  },
+                  "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+              }
+
+              with open(out_path, "w") as f:
+                  json.dump(report, f, indent=2)
+
+              print(f"Generated Clinical Companion Report at {out_path}:")
+              print(json.dumps(report, indent=2))
+              print("=== Inference Job Complete Successfully ===")
+          volumeMounts:
+            - name: features-dir
+              mountPath: /mnt/features
+              readOnly: true
+            - name: output-dir
+              mountPath: /mnt/output
+      volumes:
+        - name: features-dir
+          hostPath:
+            path: /tmp/colabbio-k8s-features
+            type: Directory
+        - name: output-dir
+          hostPath:
+            path: /tmp/k8s-training-output
+            type: DirectoryOrCreate

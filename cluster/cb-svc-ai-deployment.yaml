@@ -1,0 +1,115 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-dev
+  labels:
+    app: cb-svc-ai
+    tier: ai-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-ai
+  template:
+    metadata:
+      labels:
+        app: cb-svc-ai
+        tier: ai-backend
+    spec:
+      containers:
+      - name: cb-svc-ai
+        image: cb-svc-ai:latest
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: SERVER_PORT
+          value: "8080"
+        - name: GOOGLE_APPLICATION_CREDENTIALS
+          value: "/etc/colabbio-credentials/sa.json"
+        - name: GCP_PROJECT_ID
+          value: "prevvy1"
+        - name: PROJECT_ID
+          value: "prevvy1"
+        - name: SPRING_DATASOURCE_URL
+          value: "jdbc:postgresql://colabbio-omop-postgres-postgresql.colabbio-dev.svc.cluster.local:5432/postgres"
+        - name: SPRING_DATASOURCE_USERNAME
+          value: "postgres"
+        - name: SPRING_DATASOURCE_PASSWORD
+          value: "admin"
+        - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+          value: "org.postgresql.Driver"
+        - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+          value: "update"
+        - name: FHIR_PROXY_URL
+          value: "http://colabbio-hapi-fhir.colabbio-dev.svc.cluster.local:8080/fhir"
+        - name: SPRING_DATA_REDIS_HOST
+          value: "colabbio-redis-svc"
+        - name: SPRING_DATA_REDIS_PORT
+          value: "6379"
+        - name: SPRING_REDIS_HOST
+          value: "colabbio-redis-svc"
+        - name: SPRING_REDIS_PORT
+          value: "6379"
+        - name: COLABBIO_MCP_OMOP_URL
+          value: "http://colabbio-mcp-stack-omop.colabbio-dev.svc.cluster.local:8080/sse"
+        - name: TRITON_SERVER_URL
+          value: "http://colabbio-triton.colabbio-dev.svc.cluster.local:8000"
+        - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+          value: "true"
+        - name: MANAGEMENT_HEALTH_LIVENESSSTATE_ENABLED
+          value: "true"
+        - name: MANAGEMENT_HEALTH_READINESSSTATE_ENABLED
+          value: "true"
+        volumeMounts:
+        - name: gcp-sa-volume
+          mountPath: /etc/colabbio-credentials
+          readOnly: true
+        - name: jar-volume
+          mountPath: /app/cb-svc-ai.jar
+          readOnly: true
+        resources:
+          requests:
+            cpu: "200m"
+            memory: "512Mi"
+          limits:
+            cpu: "2000m"
+            memory: "2048Mi"
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: 8080
+          initialDelaySeconds: 45
+          periodSeconds: 15
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: 8080
+          initialDelaySeconds: 35
+          periodSeconds: 10
+      volumes:
+      - name: gcp-sa-volume
+        secret:
+          secretName: colabbio-gcp-sa
+      - name: jar-volume
+        hostPath:
+          path: /tmp/cb-svc-ai.jar
+          type: File
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-dev
+  labels:
+    app: cb-svc-ai
+spec:
+  type: ClusterIP
+  selector:
+    app: cb-svc-ai
+  ports:
+  - port: 8080
+    targetPort: 8080
+    name: http

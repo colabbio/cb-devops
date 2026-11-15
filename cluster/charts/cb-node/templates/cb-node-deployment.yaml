@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-cb-node
+  labels:
+    app: cb-node
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-node
+  template:
+    metadata:
+      labels:
+        app: cb-node
+        tenant: {{ .Values.node.tenantId }}
+        colabbio.io/sandbox: zero-egress
+    spec:
+      containers:
+        - name: cb-svc-ai
+          image: "{{ .Values.controlPlane.image.repository }}:{{ .Values.controlPlane.image.tag }}"
+          imagePullPolicy: {{ .Values.controlPlane.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.controlPlane.port }}
+              name: http-control
+          env:
+            - name: COLABBIO_TENANT_ID
+              value: {{ .Values.node.tenantId | quote }}
+            - name: COLABBIO_COHORT_GRANT_ID
+              value: {{ .Values.node.cohortGrantId | quote }}
+        {{- if .Values.medvfs.enabled }}
+        - name: medvfs-agent
+          image: "{{ .Values.medvfs.image.repository }}:{{ .Values.medvfs.image.tag }}"
+          imagePullPolicy: {{ .Values.medvfs.image.pullPolicy }}
+          command: ["medvfs", "serve", "--port", "{{ .Values.medvfs.port }}", "--mount-point", "{{ .Values.medvfs.mountPath }}"]
+          ports:
+            - containerPort: {{ .Values.medvfs.port }}
+              name: http-medvfs
+          securityContext:
+            privileged: true
+        {{- end }}
+        {{- if .Values.fhirProxy.enabled }}
+        - name: cb-svc-fhir-proxy
+          image: "{{ .Values.fhirProxy.image.repository }}:{{ .Values.fhirProxy.image.tag }}"
+          imagePullPolicy: {{ .Values.fhirProxy.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.fhirProxy.port }}
+              name: http-fhir
+          env:
+            - name: COLABBIO_FHIR_UPSTREAM_URL
+              value: {{ .Values.fhirProxy.upstreamUrl | quote }}
+            - name: COLABBIO_FHIR_ANONYMIZE_PHI
+              value: {{ .Values.fhirProxy.anonymizePhi | quote }}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-cb-node
+spec:
+  type: ClusterIP
+  selector:
+    app: cb-node
+  ports:
+    - name: http-control
+      port: {{ .Values.controlPlane.port }}
+      targetPort: {{ .Values.controlPlane.port }}
+    - name: http-medvfs
+      port: {{ .Values.medvfs.port }}
+      targetPort: {{ .Values.medvfs.port }}
+    - name: http-fhir
+      port: {{ .Values.fhirProxy.port }}
+      targetPort: {{ .Values.fhirProxy.port }}

@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cb-svc-fhir-proxy-config
+  namespace: colabbio-dev
+data:
+  COLABBIO_FHIR_UPSTREAM_URL: "https://sap-ish.lafe.san.gva.es/fhir/r4"
+  COLABBIO_ACL_VERIFY_URL: "http://cb-svc-ai.colabbio-dev.svc.cluster.local:8080/internal/v1/acl/verify"
+  COLABBIO_FHIR_ANONYMIZE_PHI: "true"
+  COLABBIO_DEFAULT_GRANT_ID: "GRANT-2026-LAFE-001"
+  proxy.yaml: |
+    apiVersion: colabbio.io/v1alpha1
+    kind: ClinicalProxyConfig
+    metadata:
+      name: hospital-lafe-edge-proxies
+      tenant: hospital-lafe
+      cohortGrantId: GRANT-2026-LAFE-001
+    spec:
+      fhir:
+        mode: proxy
+        disableLocalHapiJpaServer: true
+        proxyService: cb-svc-fhir-proxy:8088
+        upstream:
+          url: https://sap-ish.lafe.san.gva.es/fhir/r4
+          anonymizePhi: true
+      dicom:
+        mode: hybrid-staging
+        disableLocalPacsArchive: true
+        bridgeEngine: orthanc-dicomweb-bridge
+      omero:
+        mode: proxy
+        disableLocalOmeroServer: true
+      omop:
+        mode: proxy
+        engine: postgres-fdw-rls
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-fhir-proxy
+  namespace: colabbio-dev
+  labels:
+    app: cb-svc-fhir-proxy
+    tier: clinical-proxy
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-fhir-proxy
+  template:
+    metadata:
+      labels:
+        app: cb-svc-fhir-proxy
+        tier: clinical-proxy
+    spec:
+      containers:
+        - name: cb-svc-fhir-proxy
+          image: colabbio/cb-svc-fhir-proxy:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8088
+              name: http-fhir
+          envFrom:
+            - configMapRef:
+                name: cb-svc-fhir-proxy-config
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /fhir/metadata
+              port: 8088
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /fhir/metadata
+              port: 8088
+            initialDelaySeconds: 10
+            periodSeconds: 15
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-fhir-proxy
+  namespace: colabbio-dev
+  labels:
+    app: cb-svc-fhir-proxy
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8088
+      targetPort: 8088
+      name: http-fhir
+  selector:
+    app: cb-svc-fhir-proxy

@@ -192,3 +192,32 @@ en stage/prod según las `setValues` de `skaffold.yaml`.
 ¿Desplegando en el nodo AI del hospital?
   → Terraform apply (estado persistente, drift detection)
 ```
+
+---
+
+## Suite de Gestión y Telemetría por CLI (`colabbio`)
+
+Para auditoría, diagnóstico y operación sin interfaz gráfica, utiliza el wrapper ejecutable [`cb-devops/scripts/colabbio`](file:///home/jmolmo/git/colabbio/cb-devops/scripts/colabbio):
+
+```bash
+# Diagnóstico de hardware de nodo y aceleradores GPU
+cb-devops/scripts/colabbio node status --gpu
+cb-devops/scripts/colabbio node logs -n 50
+
+# Auditoría de servicios core del clúster (OMERO, Triton, FHIR, Ingress)
+cb-devops/scripts/colabbio cluster audit
+cb-devops/scripts/colabbio cluster logs --service triton --lines 100
+
+# Benchmark de latencia de inferencia en Triton Server
+cb-devops/scripts/colabbio inference benchmark --model abmil-brca-v1 --concurrency 4
+
+# Consulta e interacción en lenguaje natural con el Clinical AI Companion
+cb-devops/scripts/colabbio ask "cuales son los modelos en triton"
+cb-devops/scripts/colabbio chat
+```
+
+### Rutas de Persistencia de Telemetría
+* **Logs de inicialización:** `/var/log/colabbio/node-init.log`
+* **Manifiesto de nodo:** `/etc/colabbio/node-manifest.json` (IPs Tailscale, GPU, StorageClass)
+* **Trazas de pipelines:** `/data/vfs/runs/{run_id}/pipeline_trace.txt`
+

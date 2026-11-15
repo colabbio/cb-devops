@@ -391,6 +391,35 @@ services:
     networks:
       - colabbio-net
 
+  # ────────────────────────────────────────────────────────────────────────────
+  # PROFILE: tcga-demo — TCGA-BRCA Multimodal Demo Data Loader (job one-shot)
+  # ────────────────────────────────────────────────────────────────────────────
+
+  tcga-demo-loader:
+    image: alpine/curl:latest
+    container_name: colabbio-tcga-demo-loader
+    profiles: ["tcga-demo", "demo"]
+    depends_on:
+      omop-postgres:
+        condition: service_healthy
+      hapi-fhir:
+        condition: service_healthy
+    volumes:
+      - ../../cb-tenants/demo-tcga:/demo-tcga:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        echo "[TCGA-DEMO-LOADER] Cargando bundles FHIR en http://hapi-fhir:8080/fhir..."
+        for f in /demo-tcga/seed-data/fhir/*.json; do
+          if [ -f "$$f" ]; then
+            echo "  Cargando $$f..."
+            curl -sf -X POST "http://hapi-fhir:8080/fhir" -H "Content-Type: application/json" -d @"$$f" || true
+          fi
+        done
+        echo "[TCGA-DEMO-LOADER] Ingestión de la cohorte TCGA completada."
+    networks:
+      - colabbio-net
+
 volumes:
   colabbio-pg-data:
   omop-data:

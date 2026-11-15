@@ -4,6 +4,7 @@ metadata:
   name: colabbio-cluster-setup
 requires:
 - path: ../../cb_path_viewer
+- path: ../../cb-svc-parent
 build:
   artifacts:
   - image: colabbio/medvfs
@@ -82,6 +83,12 @@ profiles:
         valuesFiles:
         - environments/dev/mcp-stack-values.yaml
         - modes/existing/mcp-stack-values.yaml
+      - name: colabbio-keycloak
+        namespace: colabbio-dev
+        chartPath: charts/keycloak
+        wait: true
+        valuesFiles:
+        - environments/dev/keycloak-values.yaml
 
 - name: stage
   manifests:
@@ -158,6 +165,12 @@ profiles:
         valuesFiles:
         - environments/stage/mcp-stack-values.yaml
         - modes/existing/mcp-stack-values.yaml
+      - name: colabbio-keycloak
+        namespace: colabbio-stage
+        chartPath: charts/keycloak
+        wait: true
+        valuesFiles:
+        - environments/stage/keycloak-values.yaml
 
 - name: prod
   manifests:
@@ -230,4 +243,80 @@ profiles:
         valuesFiles:
         - environments/prod/mcp-stack-values.yaml
         - modes/existing/mcp-stack-values.yaml
+      - name: colabbio-keycloak
+        namespace: colabbio-prod
+        chartPath: charts/keycloak
+        wait: true
+        valuesFiles:
+        - environments/prod/keycloak-values.yaml
+
+- name: proxy
+  manifests:
+    rawYaml:
+    - 01-namespaces.yaml
+    - 06-static-pvs.yaml
+    - ../k8s/cb-svc-fhir-proxy-deployment.yaml
+    - ../k8s/zot-oci-registry.yaml
+  deploy:
+    kubectl: {}
+    helm:
+      releases:
+      - name: colabbio-omop-postgres
+        namespace: colabbio-dev
+        remoteChart: postgresql
+        repo: https://charts.bitnami.com/bitnami
+        wait: true
+        valuesFiles:
+        - environments/dev/omop-postgres-values.yaml
+        - modes/existing/omop-postgres-values.yaml
+      - name: colabbio-medvfs
+        namespace: colabbio-dev
+        chartPath: ../../cb-vfs/deployments/helm/medvfs
+        wait: false
+        valuesFiles:
+        - environments/dev/medvfs-values.yaml
+      - name: colabbio-orthanc
+        namespace: colabbio-dev
+        chartPath: charts/orthanc
+        wait: true
+        valuesFiles:
+        - environments/dev/orthanc-values.yaml
+        - modes/existing/orthanc-values.yaml
+      - name: colabbio-keycloak
+        namespace: colabbio-dev
+        chartPath: charts/keycloak
+        wait: true
+        valuesFiles:
+        - environments/dev/keycloak-values.yaml
+
+- name: sns-sim
+  build:
+    local:
+      push: false
+  manifests:
+    rawYaml:
+    - ../k8s/sns-hierarchy-sim.yaml
+  deploy:
+    kubectl: {}
+    helm:
+      releases:
+      - name: lafe-cb-node
+        namespace: sns-hosp-lafe-n1
+        chartPath: charts/cb-node
+        wait: false
+        setValues:
+          node.tenantId: hosp-lafe-val
+          medvfs.enabled: false
+          fhirProxy.enabled: false
+      - name: alcoy-cb-node
+        namespace: sns-hosp-alcoy-n1
+        chartPath: charts/cb-node
+        wait: false
+        setValues:
+          node.tenantId: hosp-alcoy-thin
+          medvfs.enabled: false
+          fhirProxy.enabled: false
+
+
+
 

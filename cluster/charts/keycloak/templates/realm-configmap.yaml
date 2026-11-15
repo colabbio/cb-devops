@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "keycloak.fullname" . }}-realm-config
+  labels:
+    app.kubernetes.io/name: keycloak
+    app.kubernetes.io/instance: {{ .Release.Name }}
+data:
+  colabbio-realm.json: |
+    {
+      "id": "{{ .Values.realm.name }}",
+      "realm": "{{ .Values.realm.name }}",
+      "displayName": "{{ .Values.realm.displayName }}",
+      "enabled": true,
+      "sslRequired": "external",
+      "registrationAllowed": true,
+      "loginWithEmailAllowed": true,
+      "duplicateEmailsAllowed": false,
+      "resetPasswordAllowed": true,
+      "editUsernameAllowed": false,
+      "roles": {
+        "realm": [
+          {
+            "name": "ROLE_PATHOLOGIST",
+            "description": "Patólogo especialista: visor WSI 40x, asistencia IA y firma de informes diagnósticos"
+          },
+          {
+            "name": "ROLE_STUDY_MANAGER",
+            "description": "Gestor de estudio / Investigador Principal: diseño y orquestación de estudios"
+          },
+          {
+            "name": "ROLE_DATA_STEWARD",
+            "description": "Administrador de datos hospitalarios: telemetría edge, MedVFS y OHDSI"
+          },
+          {
+            "name": "ROLE_CLINICAL_AUDITOR",
+            "description": "Auditor clínico: acceso de solo lectura y trazabilidad"
+          },
+          {
+            "name": "ROLE_PLATFORM_ADMIN",
+            "description": "Administrador global de plataforma y clúster"
+          }
+        ]
+      },
+      "clients": [
+        {
+          "clientId": "{{ .Values.realm.clients.frontend.clientId }}",
+          "name": "ColabBio Web & Flutter Frontend",
+          "enabled": true,
+          "publicClient": true,
+          "directAccessGrantsEnabled": true,
+          "standardFlowEnabled": true,
+          "implicitFlowEnabled": false,
+          "redirectUris": {{ toJson .Values.realm.clients.frontend.redirectUris }},
+          "webOrigins": {{ toJson .Values.realm.clients.frontend.webOrigins }}
+        },
+        {
+          "clientId": "{{ .Values.realm.clients.backend.clientId }}",
+          "name": "ColabBio Microservices API",
+          "enabled": true,
+          "publicClient": false,
+          "secret": "{{ .Values.realm.clients.backend.secret }}",
+          "serviceAccountsEnabled": true,
+          "directAccessGrantsEnabled": true
+        }
+      ]
+      {{- if .Values.realm.federation.enabled }},
+      "identityProviders": [
+        {
+          "alias": "{{ .Values.realm.federation.alias }}",
+          "displayName": "{{ .Values.realm.federation.displayName }}",
+          "providerId": "{{ .Values.realm.federation.providerId }}",
+          "enabled": true,
+          "updateProfileFirstLoginMode": "on",
+          "trustEmail": true,
+          "storeToken": false,
+          "addReadTokenRoleOnCreate": false,
+          "authenticateByDefault": false,
+          "linkOnly": false,
+          "firstBrokerLoginFlowAlias": "first broker login",
+          "config": {
+            "issuer": "{{ .Values.realm.federation.issuer }}",
+            "clientId": "{{ .Values.realm.federation.clientId }}",
+            "clientSecret": "{{ .Values.realm.federation.clientSecret }}",
+            "syncMode": "{{ .Values.realm.federation.syncMode }}",
+            "defaultScope": "{{ .Values.realm.federation.scopes }}",
+            "validateSignature": "true",
+            "useJwksUrl": "true"
+          }
+        }
+      ]
+      {{- end }}
+    }

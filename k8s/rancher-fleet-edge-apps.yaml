@@ -1,0 +1,32 @@
+# ==============================================================================
+# Rancher Fleet Multi-Cluster Edge Orchestration (CB-SPEC-OCI-DIST-016)
+# ==============================================================================
+# Pull-based GitOps/OCI distribution from ColabBio Central Hub to Hospital Edge
+# MicroK8s nodes over outbound HTTPS 443.
+# ==============================================================================
+apiVersion: fleet.cattle.io/v1alpha1
+kind: ClusterGroup
+metadata:
+  name: eu-oncology-hospital-nodes
+  namespace: fleet-default
+spec:
+  selector:
+    matchLabels:
+      colabbio.io/region: eu-west
+      colabbio.io/node-role: hospital-edge
+---
+apiVersion: fleet.cattle.io/v1alpha1
+kind: GitRepo
+metadata:
+  name: colabbio-edge-apps-catalog
+  namespace: fleet-default
+spec:
+  repo: https://registry.colabbio.com/git/colabbio-edge-bundles.git
+  branch: main
+  pollingInterval: 5m
+  paths:
+    - bundles/clinical-proxies
+    - bundles/apps/spatial-mil-suite
+  targets:
+    - name: eu-hospitals
+      clusterGroup: eu-oncology-hospital-nodes

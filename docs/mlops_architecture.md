@@ -83,3 +83,9 @@ workflow {
 1. **Gobernanza:** Cada vez que el tenant ejecute el Job de K8s, MLflow guardará automáticamente un registro inmutable con la versión de ABMIL, las métricas de *accuracy* y el binario `model.pt`.
 2. **Despliegue Inmediato:** Al finalizar el entrenamiento, el modelo estará vivo instantáneamente y respondiendo a peticiones HTTP/gRPC a través de la IP del Triton Inference Server.
 3. **Cero Ops para el Tenant:** El Tenant (Data Scientist) no necesita saber nada de Kubernetes, Helm, ni de la API REST de Triton. Su única interfaz es el script de Nextflow (DSL2).
+
+---
+
+## Documentación Relacionada
+- [Guía Operativa DevOps: Despliegue de MLflow Híbrido (Local K8s + Tailscale + GCS)](file:///home/jmolmo/git/colabbio/cb-devops/docs/hybrid-mlflow-tailscale-gcs-ops.md) (`CB-OPS-MLFLOW-001`)
+- [Arquitectura MLOps Híbrida: Central MLflow sobre Tailscale & GCS Artifact Store](file:///home/jmolmo/git/colabbio/cb-docs/architecture/hybrid-mlflow-tailscale-gcs-architecture.md) (`CB-ARCH-MLOPS-003`)

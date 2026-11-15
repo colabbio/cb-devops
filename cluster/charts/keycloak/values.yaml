@@ -1,0 +1,83 @@
+# Default values for ColabBio Keycloak Helm Chart
+replicaCount: 1
+
+image:
+  repository: quay.io/keycloak/keycloak
+  tag: "24.0.5"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  httpPort: 8080
+  httpsPort: 8443
+
+admin:
+  username: admin
+  password: ColabbioAdmin2026SecureKeycloak!
+  existingSecret: ""
+
+database:
+  vendor: postgres
+  host: colabbio-omop-postgres
+  port: 5432
+  database: colabbio_keycloak
+  username: colabbio
+  password: colabbio_secret_password
+  existingSecret: ""
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-buffer-size: "128k"
+    nginx.ingress.kubernetes.io/proxy-buffers-number: "4"
+    nginx.ingress.kubernetes.io/proxy-busy-buffers-size: "256k"
+  hosts:
+    - host: colabbio.local
+      paths:
+        - path: /auth
+          pathType: Prefix
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1536Mi
+
+realm:
+  name: colabbio
+  displayName: "ColabBio Clinical AI Platform"
+  import: true
+  
+  clients:
+    frontend:
+      clientId: colabbio-frontend
+      publicClient: true
+      redirectUris:
+        - "http://localhost:*"
+        - "http://colabbio.local/*"
+        - "https://colabbio.local/*"
+        - "https://*.colabedu.org/*"
+        - "https://*.healthcentrix.com/*"
+      webOrigins:
+        - "+"
+    backend:
+      clientId: colabbio-backend
+      publicClient: false
+      secret: "ColabbioBackendClientSecret2026!"
+
+  # External OIDC / IdP Federation configuration (can be populated via study.yaml)
+  federation:
+    enabled: false
+    providerId: oidc
+    alias: hospital-idp
+    displayName: "Hospital Enterprise IDP"
+    issuer: "https://login.microsoftonline.com/common/v2.0"
+    authorizationUrl: ""
+    tokenUrl: ""
+    clientId: ""
+    clientSecret: ""
+    syncMode: IMPORT
+    scopes: "openid email profile"

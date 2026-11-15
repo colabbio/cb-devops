@@ -1,0 +1,79 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: colabbio-batch-enrichment-cronjob
+  namespace: colabbio-dev
+  labels:
+    app.kubernetes.io/name: colabbio-mlops-enrichment
+    app.kubernetes.io/component: pipeline-orchestrator
+spec:
+  # Ejecución periódica: Todos los domingos a las 02:00 AM UTC
+  schedule: "0 2 * * 0"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 5
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        metadata:
+          labels:
+            app: colabbio-batch-enrichment-runner
+        spec:
+          restartPolicy: OnFailure
+          volumes:
+            - name: medvfs-storage
+              persistentVolumeClaim:
+                claimName: medvfs-pvc
+            - name: models-storage
+              persistentVolumeClaim:
+                claimName: triton-models-pvc
+            - name: study-config
+              configMap:
+                name: colabbio-study-config
+          containers:
+            - name: nextflow-orchestrator
+              image: nextflow/nextflow:23.10.0
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: MLFLOW_TRACKING_URI
+                  value: "http://colabbio-mlflow.colabbio-dev.svc.cluster.local:5000"
+                - name: TRITON_SERVER_URL
+                  value: "http://colabbio-triton.colabbio-dev.svc.cluster.local:8000"
+                - name: FHIR_PROXY_URL
+                  value: "http://cb-svc-ai.colabbio-dev.svc.cluster.local:8081/fhir"
+                - name: ROLLING_WINDOW_DAYS
+                  value: "90"
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -e
+                  echo "============================================================"
+                  echo " 🚀 INICIANDO JOB CRON KUBERNETES: RE-CALIBRACIÓN MLOPS BATCH"
+                  echo "  * Fecha de Ejecución: $(date -u)"
+                  echo "  * Ventana Móvil: Últimos $ROLLING_WINDOW_DAYS días"
+                  echo "============================================================"
+
+                  # Ejecutar pipeline de orquestación Nextflow DSL2 con la ventana móvil
+                  nextflow run /workspace/cb-nextflow-modules/orchestrator.nf \
+                    --config /workspace/config/study.yaml \
+                    --rolling_window_days "$ROLLING_WINDOW_DAYS" \
+                    --resume_weights "models:/abmil-breast-brca/latest" \
+                    --tracking_uri "$MLFLOW_TRACKING_URI" \
+                    --triton_endpoint "$TRITON_SERVER_URL"
+
+                  echo "✓ Ciclo de re-entrenamiento y certificación completado con éxito."
+              volumeMounts:
+                - name: medvfs-storage
+                  mountPath: /mnt/medvfs
+                - name: models-storage
+                  mountPath: /mnt/models
+                - name: study-config
+                  mountPath: /workspace/config
+              resources:
+                requests:
+                  cpu: "2000m"
+                  memory: "4Gi"
+                limits:
+                  cpu: "8000m"
+                  memory: "16Gi"
