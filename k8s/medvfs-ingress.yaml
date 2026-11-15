@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: medvfs-ingress
+  namespace: colabbio-dev
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: pathviewer.healthcentrix.com
+      http:
+        paths:
+          - path: /vfs(/|$)(.*)
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: medvfs-service
+                port:
+                  number: 8090

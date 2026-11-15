@@ -1,15 +1,26 @@
 #!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────────────────────
 # ColabBio Unified CLI Entrypoint
+# ─────────────────────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+JAR_FILE="${WORKSPACE_ROOT}/cb-svc-parent/cb-svc-cli/target/cb-svc-cli-0.1.0-SNAPSHOT.jar"
 PYTHON_RUNNER="${SCRIPT_DIR}/colabbio_study_runner.py"
 
-if [ "$1" == "study" ]; then
+# If compiled Java CLI JAR exists, invoke it directly
+if [ -f "$JAR_FILE" ]; then
+    java -jar "$JAR_FILE" "$@"
+    exit $?
+fi
+
+# Fallback: Check if user is invoking study actions with python runner
+if [ "$1" == "study" ] && [ "$2" != "status" ] && [ "$2" != "report" ]; then
     shift
     ACTION="$1"
     shift
     SPEC_FILE="$1"
-    shift
+    shift 2>/dev/null || true
     
     if [ -z "$SPEC_FILE" ] || [ -z "$ACTION" ]; then
         echo "Uso: colabbio study [run|train|sync|serve|publish] <study.yaml> [opciones]"
@@ -24,14 +35,18 @@ if [ "$1" == "study" ]; then
     fi
 
     python3 "$PYTHON_RUNNER" "$SPEC_FILE" --action "$ACTION" "$@"
-else
-    echo "ColabBio CLI"
-    echo "Uso: colabbio [study] <subcomando> [argumentos]"
-    echo ""
-    echo "Ejemplos:"
-    echo "  colabbio study run cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
-    echo "  colabbio study train cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
-    echo "  colabbio study sync cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
-    echo "  colabbio study serve cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
-    echo "  colabbio study publish cb-specs/catalog/pipelines/study.pancreas.gcp_train_local_serve.yaml"
+    exit $?
 fi
+
+# Fallback basic help if Java CLI not yet built
+echo "=== ColabBio Unified Management CLI ==="
+echo "Nota: El binario cb-svc-cli no está compilado. Ejecuta: mvn clean package -DskipTests en cb-svc-parent"
+echo ""
+echo "Uso: colabbio [node|cluster|study|model|visor|inference|tenant] <comando>"
+echo "Ejemplos:"
+echo "  colabbio node status --gpu"
+echo "  colabbio cluster audit"
+echo "  colabbio study status --run-id latest"
+echo "  colabbio model list"
+echo "  colabbio visor status"
+echo "  colabbio inference benchmark"

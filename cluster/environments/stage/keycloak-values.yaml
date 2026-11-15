@@ -1,0 +1,18 @@
+replicaCount: 2
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1024Mi
+  limits:
+    cpu: 2000m
+    memory: 2048Mi
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: stage.colabbio.local
+      paths:
+        - path: /auth
+          pathType: Prefix

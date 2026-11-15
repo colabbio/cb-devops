@@ -1,0 +1,231 @@
+# ==============================================================================
+# ColabBio 3-Tier Hierarchical Network Simulation (SNS-PRAD-CRIB-2026)
+# ==============================================================================
+# Simulates Hub N3 (BSC) -> Regional N2 (GVA) -> Hospital Full N1 (La Fe) &
+# Hospital Thin Edge N1 (Alcoy) inside isolated Kubernetes namespaces.
+# ==============================================================================
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sns-hub-n3
+  labels:
+    colabbio.io/tier: HUB_N3
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sns-reg-gva-n2
+  labels:
+    colabbio.io/tier: REGIONAL_N2
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sns-hosp-lafe-n1
+  labels:
+    colabbio.io/tier: HOSPITAL_FULL_N1
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sns-hosp-alcoy-n1
+  labels:
+    colabbio.io/tier: THIN_EDGE_N1
+---
+# ── Tier 3: Central Hub Control Plane (BSC MareNostrum 5) ────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-ai-hub
+  namespace: sns-hub-n3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-ai
+  template:
+    metadata:
+      labels:
+        app: cb-svc-ai
+        colabbio.io/tier: HUB_N3
+    spec:
+      containers:
+        - name: cb-svc-ai
+          image: colabbio/cb-svc-ai
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+          readinessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 3
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: "demo"
+            - name: COLABBIO_NODE_ID
+              value: "hub-bsc-mn5"
+            - name: COLABBIO_NODE_TIER
+              value: "HUB_N3"
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: "/etc/colabbio-credentials/sa.json"
+          volumeMounts:
+            - name: gcp-sa-volume
+              mountPath: /etc/colabbio-credentials
+              readOnly: true
+      volumes:
+        - name: gcp-sa-volume
+          secret:
+            secretName: colabbio-gcp-sa
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-ai
+  namespace: sns-hub-n3
+spec:
+  ports:
+    - port: 8080
+      targetPort: 8082
+  selector:
+    app: cb-svc-ai
+---
+# ── Tier 2: Regional Aggregator (GVA Oncology) ───────────────────────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-ai-reg
+  namespace: sns-reg-gva-n2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-ai
+  template:
+    metadata:
+      labels:
+        app: cb-svc-ai
+        colabbio.io/tier: REGIONAL_N2
+    spec:
+      containers:
+        - name: cb-svc-ai
+          image: colabbio/cb-svc-ai
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+          readinessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 3
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: "demo"
+            - name: COLABBIO_NODE_ID
+              value: "reg-gva-onco"
+            - name: COLABBIO_NODE_TIER
+              value: "REGIONAL_N2"
+            - name: GOOGLE_APPLICATION_CREDENTIALS
+              value: "/etc/colabbio-credentials/sa.json"
+          volumeMounts:
+            - name: gcp-sa-volume
+              mountPath: /etc/colabbio-credentials
+              readOnly: true
+      volumes:
+        - name: gcp-sa-volume
+          secret:
+            secretName: colabbio-gcp-sa
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-ai
+  namespace: sns-reg-gva-n2
+spec:
+  ports:
+    - port: 8080
+      targetPort: 8082
+  selector:
+    app: cb-svc-ai
+---
+# ── Tier 1a: Hospital La Fe (Full Edge: FHIR Proxy + Zero-Egress) ────────────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-fhir-proxy
+  namespace: sns-hosp-lafe-n1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-fhir-proxy
+  template:
+    metadata:
+      labels:
+        app: cb-svc-fhir-proxy
+        colabbio.io/sandbox: zero-egress
+    spec:
+      containers:
+        - name: cb-svc-fhir-proxy
+          image: colabbio/cb-svc-fhir-proxy
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8088
+          env:
+            - name: COLABBIO_DEFAULT_GRANT_ID
+              value: "GRANT-2026-LAFE-001"
+            - name: COLABBIO_FHIR_ANONYMIZE_PHI
+              value: "true"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-fhir-proxy
+  namespace: sns-hosp-lafe-n1
+spec:
+  ports:
+    - port: 8088
+      targetPort: 8088
+  selector:
+    app: cb-svc-fhir-proxy
+---
+# ── Tier 1b: Hospital Alcoy (Thin Edge: FHIR Proxy + cb-proxy:// Target) ─────
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-fhir-proxy
+  namespace: sns-hosp-alcoy-n1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-fhir-proxy
+  template:
+    metadata:
+      labels:
+        app: cb-svc-fhir-proxy
+        colabbio.io/sandbox: zero-egress
+    spec:
+      containers:
+        - name: cb-svc-fhir-proxy
+          image: colabbio/cb-svc-fhir-proxy
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8088
+          env:
+            - name: COLABBIO_DEFAULT_GRANT_ID
+              value: "GRANT-2026-ALCOY-001"
+            - name: COLABBIO_FHIR_ANONYMIZE_PHI
+              value: "true"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-fhir-proxy
+  namespace: sns-hosp-alcoy-n1
+spec:
+  ports:
+    - port: 8088
+      targetPort: 8088
+  selector:
+    app: cb-svc-fhir-proxy

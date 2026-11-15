@@ -1,0 +1,138 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: medvfs-config
+  namespace: colabbio-dev
+data:
+  vfs.yaml: |
+    version: "1"
+    metadata:
+      name: tcga-brca-seed-vfs
+      namespace: colabbio-dev
+
+    storage:
+      type: hostpath
+      host_path: /data/OER/colabbio-seed/tcga-brca-lite
+      output_dir: /tmp/medvfs-output
+
+    setup:
+      parallelism: 2
+
+    mount:
+      path: /tmp/medvfs
+      readonly: true
+
+    serve:
+      port: 8090
+      fuse:
+        mount_point: /tmp/medvfs
+        cache_dir: /tmp/medvfs-cache
+        cache_max_gb: 10
+        block_size_mb: 4
+
+    sources:
+      - id: wsi_slides
+        type: files
+        files:
+          storage: nfs
+          base_path: /data/OER/colabbio-seed/tcga-brca-lite/wsi
+          patterns:
+            - "*.svs"
+        materialize:
+          strategy: symlink
+          output: slides
+
+      - id: features
+        type: files
+        files:
+          storage: nfs
+          base_path: /data/OER/colabbio-seed/tcga-brca-lite/features
+          patterns:
+            - "*.h5"
+        materialize:
+          strategy: symlink
+          output: features
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: medvfs-server
+  namespace: colabbio-dev
+  labels:
+    app: medvfs-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: medvfs-server
+  template:
+    metadata:
+      labels:
+        app: medvfs-server
+    spec:
+      containers:
+        - name: medvfs
+          image: colabbio/medvfs:latest
+          imagePullPolicy: IfNotPresent
+          command: ["medvfs", "serve", "--config", "/config/vfs.yaml", "--port", "8090", "--mount-point", "/tmp/medvfs", "--cache-dir", "/tmp/medvfs-cache"]
+          ports:
+            - containerPort: 8090
+              name: http
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: config-volume
+              mountPath: /config
+            - name: data-volume
+              mountPath: /data/OER/colabbio-seed/tcga-brca-lite
+            - name: vfs-mount
+              mountPath: /tmp/medvfs
+            - name: vfs-cache
+              mountPath: /tmp/medvfs-cache
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "512Mi"
+            limits:
+              cpu: "2000m"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 5
+            periodSeconds: 10
+      volumes:
+        - name: config-volume
+          configMap:
+            name: medvfs-config
+        - name: data-volume
+          hostPath:
+            path: /data/OER/colabbio-seed/tcga-brca-lite
+            type: Directory
+        - name: vfs-mount
+          emptyDir: {}
+        - name: vfs-cache
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: medvfs-service
+  namespace: colabbio-dev
+  labels:
+    app: medvfs-server
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8090
+      targetPort: 8090
+      name: http
+  selector:
+    app: medvfs-server

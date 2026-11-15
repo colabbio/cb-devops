@@ -1,0 +1,129 @@
+# ==============================================================================
+# ColabBio Local OCI Registry (Zot) - Edge Node & Hub Sync (CB-SPEC-OCI-DIST-016)
+# ==============================================================================
+# Lightweight, CNCF-native OCI distribution registry (single static Go binary)
+# storing Container Images, ONNX/TensorRT Model Weights, Nextflow Pipelines,
+# and Helm/Fleet Charts with Cosign signature verification.
+# ==============================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: colabbio-zot-config
+  namespace: colabbio-dev
+data:
+  config.json: |
+    {
+      "distSpecVersion": "1.1.0",
+      "storage": {
+        "rootDirectory": "/var/lib/zot",
+        "dedupe": true,
+        "gc": true,
+        "gcDelay": "24h",
+        "gcInterval": "12h"
+      },
+      "http": {
+        "address": "0.0.0.0",
+        "port": "5000"
+      },
+      "log": {
+        "level": "info"
+      },
+      "extensions": {
+        "search": {
+          "enable": true
+        },
+        "trust": {
+          "enable": true,
+          "cosign": true
+        },
+        "sync": {
+          "enable": true,
+          "registries": [
+            {
+              "urls": ["https://registry.colabbio.com"],
+              "onDemand": true,
+              "tlsVerify": true,
+              "PollInterval": "6h",
+              "content": [
+                {
+                  "prefix": "apps/**"
+                },
+                {
+                  "prefix": "models/**"
+                },
+                {
+                  "prefix": "pipelines/**"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colabbio-zot-registry
+  namespace: colabbio-dev
+  labels:
+    app: colabbio-zot-registry
+    tier: oci-registry
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: colabbio-zot-registry
+  template:
+    metadata:
+      labels:
+        app: colabbio-zot-registry
+        tier: oci-registry
+    spec:
+      containers:
+        - name: zot
+          image: ghcr.io/project-zot/zot-linux-amd64:v2.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5000
+              name: oci-http
+          volumeMounts:
+            - name: zot-config
+              mountPath: /etc/zot
+            - name: zot-storage
+              mountPath: /var/lib/zot
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+          readinessProbe:
+            httpGet:
+              path: /v2/
+              port: 5000
+            initialDelaySeconds: 2
+            periodSeconds: 10
+      volumes:
+        - name: zot-config
+          configMap:
+            name: colabbio-zot-config
+        - name: zot-storage
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: registry-colabbio-local
+  namespace: colabbio-dev
+  labels:
+    app: colabbio-zot-registry
+spec:
+  type: ClusterIP
+  ports:
+    - port: 5000
+      targetPort: 5000
+      name: oci-http
+  selector:
+    app: colabbio-zot-registry

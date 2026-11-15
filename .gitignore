@@ -5,3 +5,11 @@
 *.assert
 scripts/extracted-snaps/
 output-colabbio/
+*.secrets
+*.env.secrets
+.secrets/
+k8s/secrets/
+
+
+# Added by ColabBio workflow hygiene
+.env

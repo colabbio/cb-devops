@@ -1,0 +1,45 @@
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: sns-hierarchy-sim
+build:
+  local:
+    push: true
+  insecureRegistries:
+    - localhost:32000
+  tagPolicy:
+    gitCommit: {}
+  artifacts:
+    - image: colabbio/cb-svc-ai
+      context: ../../cb-svc-parent
+      jib:
+        project: cb-svc-ai
+    - image: colabbio/cb-svc-fhir-proxy
+      context: ../../cb-svc-parent
+      jib:
+        project: cb-svc-fhir-proxy
+manifests:
+  rawYaml:
+    - sns-hierarchy-sim.yaml
+deploy:
+  kubectl: {}
+  helm:
+    releases:
+      - name: lafe-cb-node
+        namespace: sns-hosp-lafe-n1
+        createNamespace: true
+        chartPath: ../cluster/charts/cb-node
+        wait: false
+        setValues:
+          node.tenantId: hosp-lafe-val
+          medvfs.enabled: false
+          fhirProxy.enabled: false
+      - name: alcoy-cb-node
+        namespace: sns-hosp-alcoy-n1
+        createNamespace: true
+        chartPath: ../cluster/charts/cb-node
+        wait: false
+        setValues:
+          node.tenantId: hosp-alcoy-thin
+          medvfs.enabled: false
+          fhirProxy.enabled: false

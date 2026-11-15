@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colabbio-triton
+  namespace: colabbio-dev
+  labels:
+    app: colabbio-triton
+    tier: inference
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: colabbio-triton
+  template:
+    metadata:
+      labels:
+        app: colabbio-triton
+        tier: inference
+    spec:
+      containers:
+      - name: tritonserver
+        image: nvcr.io/nvidia/tritonserver:23.10-py3
+        command: ["tritonserver"]
+        args: ["--model-repository=/models", "--strict-model-config=false", "--allow-metrics=true"]
+        ports:
+        - containerPort: 8000
+          name: http
+        - containerPort: 8001
+          name: grpc
+        - containerPort: 8002
+          name: metrics
+        volumeMounts:
+        - name: model-repo
+          mountPath: /models
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "2000m"
+            memory: "4Gi"
+      volumes:
+      - name: model-repo
+        hostPath:
+          path: /home/jmolmo/git/colabbio/models
+          type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: colabbio-triton
+  namespace: colabbio-dev
+  labels:
+    app: colabbio-triton
+spec:
+  type: ClusterIP
+  selector:
+    app: colabbio-triton
+  ports:
+  - port: 8000
+    targetPort: 8000
+    name: http
+  - port: 8001
+    targetPort: 8001
+    name: grpc
+  - port: 8002
+    targetPort: 8002
+    name: metrics
