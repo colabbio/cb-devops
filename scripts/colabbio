@@ -7,6 +7,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WORKSPACE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 JAR_FILE="${WORKSPACE_ROOT}/cb-svc-parent/cb-svc-cli/target/cb-svc-cli-0.1.0-SNAPSHOT.jar"
 PYTHON_RUNNER="${SCRIPT_DIR}/colabbio_study_runner.py"
+LOCAL_INIT_SCRIPT="${SCRIPT_DIR}/colabbio-local-init.sh"
+
+# Zero-Kubernetes 3-minute local/HPC bootstrap
+if [ "${1:-}" == "init" ]; then
+    shift
+    bash "$LOCAL_INIT_SCRIPT" "$@"
+    exit $?
+fi
 
 # If compiled Java CLI JAR exists, invoke it directly
 if [ -f "$JAR_FILE" ]; then
