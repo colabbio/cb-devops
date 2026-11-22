@@ -134,9 +134,10 @@ class ColabBioStudyRunner:
         port = int(srv_cfg.get("viewer_port", srv_cfg.get("port", port)))
         ts_cfg = deploy_cfg.get("tailscale", {})
         
-        # Resolver directorio web de cb_path_viewer
+        # Resolver directorio web de cb-workstation (con fallback a cb_path_viewer)
         workspace_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-        web_dir = os.path.join(workspace_root, "cb_path_viewer/build/web")
+        workstation_web = os.path.join(workspace_root, "cb-workstation/apps/cb_hospital_workstation/build/web")
+        web_dir = workstation_web if os.path.isdir(workstation_web) else os.path.join(workspace_root, "cb_path_viewer/build/web")
 
         # Gestión de base de datos de usuarios local
         users_db_path = "/tmp/colabbio/users.json"
