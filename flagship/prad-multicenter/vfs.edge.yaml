@@ -1,0 +1,31 @@
+# Sovereign Hospital Edge Overlay — Zero Plaintext Credentials (Symbolic k8s:// Dual-Hop Refs Only)
+version: "1"
+metadata:
+  name: flagship-hospital-edge-vfs
+storage:
+  type: pvc
+  output_dir: /data/output
+mount:
+  path: /mnt/medvfs
+  readonly: true
+serve:
+  port: 8090
+sources:
+  - id: wsi
+    type: omero
+    endpoint: https://omero.hospital.internal
+    auth:
+      type: omero_session
+      secret_ref: k8s://colabbio-edge/hospital-omero-secret
+    materialize:
+      strategy: fuse_tree
+      output: wsi/
+  - id: clinical
+    type: fhir
+    endpoint: https://fhir-proxy.colabbio-edge.svc.cluster.local:8443/fhir
+    auth:
+      type: smart_backend_jwt
+      secret_ref: k8s://colabbio-edge/hospital-fhir-secret
+    materialize:
+      strategy: batch_csv
+      output: clinical/outcomes.csv

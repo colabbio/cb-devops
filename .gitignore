@@ -13,3 +13,7 @@ k8s/secrets/
 
 # Added by ColabBio workflow hygiene
 .env
+*.cbundle
+*.cbundle.sha256
+__pycache__/
+**/__pycache__/

@@ -1,0 +1,29 @@
+# Public Cloud Overlay — Anonymous Open-Science TCGA-BRCA S3 Cohort
+version: "1"
+metadata:
+  name: flagship-cloud-tcga-vfs
+storage:
+  type: emptydir
+  output_dir: /tmp/medvfs-cloud-out
+mount:
+  path: /mnt/medvfs
+  readonly: true
+serve:
+  port: 8090
+  fuse:
+    mount_point: /mnt/medvfs
+    cache_dir: /tmp/medvfs-cloud-cache
+    allow_other: false
+sources:
+  - id: wsi
+    type: files
+    files:
+      storage: s3
+      bucket: tcga-2-open
+      prefix: 356e9722-e07e-4a4d-95c1-5c3a16e124e0/
+      region: us-east-1
+      patterns:
+        - "*.svs"
+    materialize:
+      strategy: fuse_tree
+      output: wsi/
