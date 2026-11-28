@@ -1,0 +1,17 @@
+# Hospital Clinical Proxy Binding — Injected by Hospital DevOps inside cb-node VM
+version: "1"
+node_id: "hospital-edge-vm-01"
+upstreams:
+  fhir:
+    url: "https://his-fhir.hospital.internal/r4"
+    auth_mode: "smart_backend_jwt"
+    secret_ref: "k8s://colabbio-edge/hospital-fhir-secret"
+    enforce_phi_redaction: true
+  omero:
+    url: "https://omero.hospital.internal"
+    auth_mode: "omero_session"
+    secret_ref: "k8s://colabbio-edge/hospital-omero-secret"
+  pacs_dicomweb:
+    url: "https://vna.hospital.internal/dicom-web"
+    auth_mode: "mtls_oauth2"
+    secret_ref: "k8s://colabbio-edge/hospital-vna-secret"

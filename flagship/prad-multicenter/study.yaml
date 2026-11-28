@@ -1,0 +1,38 @@
+# Flagship Multi-Center Study —Identical Execution Across Public Cloud & Air-Gapped Hospital cb-node
+version: v1.1
+metadata:
+  name: "flagship-prad-brca-multicenter"
+  run_id: "flagship-2026-multicenter-01"
+  cohort_id: "prad-brca-federated-2026"
+  description: "Portable flagship multimodal study running identically over public TCGA S3/GCS and sovereign air-gapped hospital cb-node VMs."
+
+medvfs:
+  config_file: "vfs.yaml"
+  target_pvc: "colabbio-medvfs-cache-pvc"
+
+privacy:
+  min_cohort_k: 5
+  differential_privacy_epsilon: 2.0
+  encrypt_model_weights: true
+
+workflows:
+  steps:
+    - id: somatic_qc_variants
+      engine: nf-core
+      pipeline: "nf-core/sarek"
+      revision: "3.4.2"
+      samplesheet_from_vfs: "wes_cohort"
+
+    - id: slidelab_abmil_train_eval
+      engine: colabbio-mil
+      depends_on:
+        - somatic_qc_variants
+      inputs:
+        wsi_slides: "medvfs://wsi"
+        somatic_vcf: "${steps.somatic_qc_variants.outputs.vep_vcf}"
+        clinical_outcomes: "medvfs://clinical/outcomes.csv"
+      training:
+        architecture: "CrossModalAttentionMIL"
+        backbone: "bioptimus/H-optimus-0"
+        epochs: 20
+        learning_rate: 0.0001
