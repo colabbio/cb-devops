@@ -3,7 +3,7 @@ kind: Config
 metadata:
   name: colabbio-cluster-setup
 requires:
-- path: ../../cb_path_viewer
+- path: ../../cb-workstation
 - path: ../../cb-svc-parent
 build:
   artifacts:
