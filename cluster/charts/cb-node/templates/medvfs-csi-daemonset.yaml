@@ -1,0 +1,64 @@
+# Node-Level MedVFS DaemonSet Publisher (colabbio/cb-devops#19)
+# Isolates privileged /dev/fuse mounting in a single node-level DaemonSet using
+# mountPropagation: Bidirectional so unprivileged ML / Nextflow / gVisor compute pods
+# (PodSecurity: restricted) receive pure read-only HostToContainer POSIX bind-mounts.
+{{- if and .Values.medvfs.enabled .Values.medvfs.daemonsetCsi.enabled }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ .Release.Name }}-medvfs-node-publisher
+  labels:
+    app: cb-medvfs-node-publisher
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  selector:
+    matchLabels:
+      app: cb-medvfs-node-publisher
+  template:
+    metadata:
+      labels:
+        app: cb-medvfs-node-publisher
+        tenant: {{ .Values.node.tenantId }}
+    spec:
+      containers:
+        - name: medvfs-fuse-publisher
+          image: "{{ .Values.medvfs.image.repository }}:{{ .Values.medvfs.image.tag }}"
+          imagePullPolicy: {{ .Values.medvfs.image.pullPolicy }}
+          command:
+            - "medvfs"
+            - "serve"
+            - "--fuse"
+            - "--port"
+            - "{{ .Values.medvfs.port }}"
+            - "--mount-point"
+            - "{{ .Values.medvfs.daemonsetCsi.hostPublishRoot }}/{{ .Values.node.cohortGrantId }}"
+            - "--cache-dir"
+            - "/var/cache/medvfs"
+          env:
+            - name: COLABBIO_GRANT_ID
+              value: {{ .Values.node.cohortGrantId | quote }}
+            - name: COLABBIO_COHORT_GRANT_ID
+              value: {{ .Values.node.cohortGrantId | quote }}
+            - name: COLABBIO_UPSTREAM_FHIR_URL
+              value: "http://cb-fhir:8080/fhir"
+            - name: COLABBIO_UPSTREAM_DICOM_URL
+              value: "http://cb-orthanc:8042"
+            - name: COLABBIO_UPSTREAM_OMERO_URL
+              value: "http://cb-omero:4080"
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: kubelet-medvfs-publish
+              mountPath: {{ .Values.medvfs.daemonsetCsi.hostPublishRoot }}
+              mountPropagation: Bidirectional
+            - name: medvfs-block-cache
+              mountPath: /var/cache/medvfs
+      volumes:
+        - name: kubelet-medvfs-publish
+          hostPath:
+            path: {{ .Values.medvfs.daemonsetCsi.hostPublishRoot }}
+            type: DirectoryOrCreate
+        - name: medvfs-block-cache
+          emptyDir:
+            sizeLimit: "{{ .Values.medvfs.cacheMaxGb }}Gi"
+{{- end }}

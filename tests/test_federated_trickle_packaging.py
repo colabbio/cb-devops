@@ -224,6 +224,41 @@ class FederatedTricklePackagingTest(unittest.TestCase):
             self.assertIn("name: lafe-edge-trickle-down-daemon", rendered)
             self.assertIn('name: "lafe-edge-fl-round-sync"', rendered)
             self.assertIn("medium: Memory", rendered)
+            # Verify rootless HostToContainer DaemonSet CSI projection & PodSecurity restricted (cb-devops#19)
+            self.assertIn("name: lafe-edge-medvfs-node-publisher", rendered)
+            self.assertIn("mountPropagation: Bidirectional", rendered)
+            self.assertIn("mountPropagation: HostToContainer", rendered)
+            self.assertIn("runAsNonRoot: true", rendered)
+            self.assertIn("allowPrivilegeEscalation: false", rendered)
+            # Verify invariant Kubernetes Service DNS names & selector switching (cb-devops#17)
+            self.assertIn("name: cb-fhir", rendered)
+            self.assertIn("name: cb-orthanc", rendered)
+            self.assertIn("name: cb-omero", rendered)
+            self.assertIn("name: cb-omop-db", rendered)
+
+            rendered_local = subprocess.run(
+                [
+                    helm_bin,
+                    "template",
+                    "biobank-edge",
+                    str(CHART_DIR),
+                    "--set",
+                    "clinicalProtocols.omero.mode=local",
+                    "--set",
+                    "clinicalProtocols.omop.mode=local",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout
+            self.assertIn("app: cb-local-omero-web", rendered_local)
+            self.assertIn("app: cb-local-omop-postgres", rendered_local)
+
+        edge_vfs = (REPO_ROOT / "flagship" / "prad-multicenter" / "vfs.edge.yaml").read_text(encoding="utf-8")
+        self.assertIn('upstream_ref: "proxy://omero"', edge_vfs)
+        self.assertIn('upstream_ref: "proxy://fhir"', edge_vfs)
+        self.assertNotIn("secret_ref:", edge_vfs)
+        self.assertNotIn("hospital.internal", edge_vfs)
 
 
 if __name__ == "__main__":

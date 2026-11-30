@@ -18,6 +18,12 @@ spec:
       {{- if .Values.federatedTrainingJob.runtimeClassName }}
       runtimeClassName: {{ .Values.federatedTrainingJob.runtimeClassName | quote }}
       {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
       restartPolicy: Never
       containers:
         - name: fl-sidecar
@@ -32,6 +38,10 @@ spec:
             - "--grant-id={{ .Values.node.cohortGrantId }}"
             - "--dp-sigma={{ .Values.federatedTrainingJob.dpSigma }}"
             - "--wipe-shared-dir"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           volumeMounts:
             - name: ram-weight-exchange
               mountPath: /dev/shm/federated-exchange
@@ -39,20 +49,41 @@ spec:
           image: "{{ .Values.federatedTrainingJob.trainerImage.repository }}:{{ .Values.federatedTrainingJob.trainerImage.tag }}"
           imagePullPolicy: {{ .Values.federatedTrainingJob.trainerImage.pullPolicy }}
           command: ["sh", "-c", "while [ -d /dev/shm/federated-exchange ]; do sleep 2; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           env:
+            - name: COLABBIO_GRANT_ID
+              value: {{ .Values.node.cohortGrantId | quote }}
             - name: COLABBIO_COHORT_GRANT_ID
               value: {{ .Values.node.cohortGrantId | quote }}
+            - name: COLABBIO_UPSTREAM_FHIR_URL
+              value: "http://cb-fhir:8080/fhir"
+            - name: COLABBIO_UPSTREAM_DICOM_URL
+              value: "http://cb-orthanc:8042"
+            - name: COLABBIO_UPSTREAM_OMERO_URL
+              value: "http://cb-omero:4080"
           volumeMounts:
             - name: ram-weight-exchange
               mountPath: /dev/shm/federated-exchange
             - name: medvfs-cohort-ro
               mountPath: {{ .Values.medvfs.mountPath }}
               readOnly: true
+              {{- if and .Values.medvfs.enabled .Values.medvfs.daemonsetCsi.enabled }}
+              mountPropagation: HostToContainer
+              {{- end }}
       volumes:
         - name: ram-weight-exchange
           emptyDir:
             medium: Memory
             sizeLimit: {{ .Values.federatedTrainingJob.ramExchangeSizeLimit | quote }}
         - name: medvfs-cohort-ro
+          {{- if and .Values.medvfs.enabled .Values.medvfs.daemonsetCsi.enabled }}
+          hostPath:
+            path: "{{ .Values.medvfs.daemonsetCsi.hostPublishRoot }}/{{ .Values.node.cohortGrantId }}"
+            type: DirectoryOrCreate
+          {{- else }}
           emptyDir: {}
+          {{- end }}
 {{- end }}

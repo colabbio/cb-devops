@@ -1,9 +1,20 @@
-# ColabBio Federated Hospital Edge Node (CB-SPEC-DISTRIBUTED-NET-001 & CB-PLAN-FED-DIST-001)
+# ColabBio Federated Hospital Edge Node (CB-SPEC-DISTRIBUTED-NET-001, CB-PLAN-FED-DIST-001 & CB-SPEC-LAYERED-CONFIG-037)
 node:
   tenantId: hospital-lafe
   region: eu-west
   zeroEgress: true
   cohortGrantId: GRANT-2026-LAFE-001
+
+# Layer-L1 per-protocol service mode (proxy | hybrid-staging | local)
+clinicalProtocols:
+  fhir:
+    mode: proxy
+  dicom:
+    mode: hybrid-staging
+  omero:
+    mode: proxy
+  omop:
+    mode: proxy
 
 medvfs:
   enabled: true
@@ -12,8 +23,11 @@ medvfs:
     tag: latest
     pullPolicy: IfNotPresent
   port: 8090
-  mountPath: /tmp/medvfs
+  mountPath: /mnt/medvfs
   cacheMaxGb: 50
+  daemonsetCsi:
+    enabled: true
+    hostPublishRoot: /var/lib/kubelet/plugins/medvfs.colabbio.io/mounts
 
 controlPlane:
   image:
