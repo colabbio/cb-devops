@@ -1,0 +1,76 @@
+{{- if or .Values.tritonServer.enabled .Values.trickleDownDaemon.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-triton-models-pvc
+  labels:
+    app: cb-node-triton
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ .Values.tritonServer.storageClassName | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.tritonServer.pvcSize | quote }}
+{{- end }}
+{{- if .Values.tritonServer.enabled }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-triton-server
+  labels:
+    app: cb-node-triton
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-node-triton
+  template:
+    metadata:
+      labels:
+        app: cb-node-triton
+        tenant: {{ .Values.node.tenantId }}
+        colabbio.io/sandbox: zero-egress
+    spec:
+      containers:
+        - name: triton-server
+          image: "{{ .Values.tritonServer.image.repository }}:{{ .Values.tritonServer.image.tag }}"
+          imagePullPolicy: {{ .Values.tritonServer.image.pullPolicy }}
+          args:
+            - "tritonserver"
+            - "--model-repository={{ .Values.tritonServer.modelRepoPath }}"
+            - "--model-control-mode=poll"
+            - "--repository-poll-secs={{ .Values.tritonServer.pollSeconds }}"
+          ports:
+            - name: http-triton
+              containerPort: {{ .Values.tritonServer.httpPort }}
+            - name: grpc-triton
+              containerPort: {{ .Values.tritonServer.grpcPort }}
+          volumeMounts:
+            - name: triton-models
+              mountPath: {{ .Values.tritonServer.modelRepoPath }}
+              readOnly: true
+      volumes:
+        - name: triton-models
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-triton-models-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-triton-server
+spec:
+  type: ClusterIP
+  selector:
+    app: cb-node-triton
+  ports:
+    - name: http-triton
+      port: {{ .Values.tritonServer.httpPort }}
+      targetPort: {{ .Values.tritonServer.httpPort }}
+    - name: grpc-triton
+      port: {{ .Values.tritonServer.grpcPort }}
+      targetPort: {{ .Values.tritonServer.grpcPort }}
+{{- end }}
