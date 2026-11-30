@@ -1,0 +1,53 @@
+{{- if .Values.trickleDownDaemon.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-trickle-down-daemon
+  labels:
+    app: cb-trickle-down-daemon
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-trickle-down-daemon
+  template:
+    metadata:
+      labels:
+        app: cb-trickle-down-daemon
+        tenant: {{ .Values.node.tenantId }}
+        colabbio.io/sandbox: zero-egress
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+      containers:
+        - name: trickle-down-daemon
+          image: "{{ .Values.trickleDownDaemon.image.repository }}:{{ .Values.trickleDownDaemon.image.tag }}"
+          imagePullPolicy: {{ .Values.trickleDownDaemon.image.pullPolicy }}
+          env:
+            - name: COLABBIO_TENANT_ID
+              value: {{ .Values.node.tenantId | quote }}
+            - name: COLABBIO_COHORT_GRANT_ID
+              value: {{ .Values.node.cohortGrantId | quote }}
+            - name: COLABBIO_UPSTREAM_FEED_URL
+              value: {{ .Values.trickleDownDaemon.upstreamFeedUrl | quote }}
+            - name: COLABBIO_CONTROL_PLANE_URL
+              value: "http://{{ .Release.Name }}-cb-node:{{ .Values.controlPlane.port }}"
+            - name: COLABBIO_LOCAL_MLFLOW_URL
+              value: {{ .Values.trickleDownDaemon.localMlflowUrl | quote }}
+            - name: COLABBIO_TRITON_URL
+              value: "http://{{ .Release.Name }}-triton-server:{{ .Values.tritonServer.httpPort }}"
+            - name: TRITON_MODEL_REPO
+              value: {{ .Values.tritonServer.modelRepoPath | quote }}
+            - name: COLABBIO_POLL_SECONDS
+              value: {{ .Values.trickleDownDaemon.pollSeconds | quote }}
+          volumeMounts:
+            - name: triton-models
+              mountPath: {{ .Values.tritonServer.modelRepoPath }}
+      volumes:
+        - name: triton-models
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-triton-models-pvc
+{{- end }}

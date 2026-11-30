@@ -1,4 +1,4 @@
-# ColabBio Federated Hospital Edge Node (CB-SPEC-DISTRIBUTED-NET-001)
+# ColabBio Federated Hospital Edge Node (CB-SPEC-DISTRIBUTED-NET-001 & CB-PLAN-FED-DIST-001)
 node:
   tenantId: hospital-lafe
   region: eu-west
@@ -36,3 +36,43 @@ zotRegistry:
   enabled: true
   port: 5000
   remoteHubUrl: "https://registry.colabbio.com"
+
+tritonServer:
+  enabled: true
+  image:
+    repository: nvcr.io/nvidia/tritonserver
+    tag: "24.08-py3"
+    pullPolicy: IfNotPresent
+  httpPort: 8000
+  grpcPort: 8001
+  pollSeconds: 15
+  storageClassName: local-fast-storage
+  pvcSize: 20Gi
+  modelRepoPath: /mnt/data/triton_models
+
+trickleDownDaemon:
+  enabled: true
+  image:
+    repository: colabbio/cb-federated-trickle
+    tag: "0.3.0"
+    pullPolicy: IfNotPresent
+  upstreamFeedUrl: "https://registry.colabbio.com/api/v1/models/production"
+  localMlflowUrl: "http://colabbio-mlflow:5000"
+  pollSeconds: 30
+
+federatedTrainingJob:
+  enabled: false
+  jobNameSuffix: round-sync
+  runtimeClassName: gvisor
+  aggregatorUrl: "https://fl-hub.colabbio.com:443"
+  sidecarImage:
+    repository: colabbio/cb-federated-trickle
+    tag: "0.3.0"
+    pullPolicy: IfNotPresent
+  trainerImage:
+    repository: ghcr.io/colabbio/wsi-mil
+    tag: latest
+    pullPolicy: IfNotPresent
+  tenantCommand: "python3 /app/train_epoch.py"
+  dpSigma: "0.01"
+  ramExchangeSizeLimit: 2Gi

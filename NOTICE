@@ -6,6 +6,7 @@ Open-Core Bootstrap & Schemas (Apache License, Version 2.0 — see LICENSE):
 
 Enterprise Hospital Appliance & Multi-Node Orchestration (ColabBio EE — see LICENSE-ENTERPRISE):
   - cluster/charts/cb-node
+  - docker/federated-trickle (Trickle-Down ONNX->Triton Daemon & Ephemeral FL Sidecar)
   - scripts/colabbio-node-init.sh
   - scripts/colabbio-cbundle.sh (Air-Gapped .cbundle Packager & Cosign Verifier)
   - k8s/zot-oci-registry.yaml & k8s/rancher-fleet-edge-apps.yaml
