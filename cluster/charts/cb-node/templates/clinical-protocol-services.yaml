@@ -1,0 +1,93 @@
+# Invariant Layer-L1 Kubernetes Services (CB-SPEC-LAYERED-CONFIG-037 — colabbio/cb-devops#17)
+# Keeps internal cluster DNS names (cb-fhir:8080, cb-orthanc:8042, cb-omero:4080, cb-omop-db:5432)
+# 100% invariant whether a protocol operates in `mode: proxy`/`hybrid-staging` (Hospital VNA/HIS)
+# or `mode: local` (ColabBio-managed server booted & loaded via ETL ingest).
+{{- $protocols := .Values.clinicalProtocols }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-fhir
+  labels:
+    app.kubernetes.io/part-of: cb-node
+    colabbio.io/protocol: fhir
+    colabbio.io/mode: {{ $protocols.fhir.mode | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- if eq $protocols.fhir.mode "local" }}
+    app: cb-local-hapi-fhir
+    {{- else }}
+    app: cb-node
+    {{- end }}
+  ports:
+    - name: http-fhir
+      port: 8080
+      {{- if eq $protocols.fhir.mode "local" }}
+      targetPort: 8080
+      {{- else }}
+      targetPort: {{ .Values.fhirProxy.port }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-orthanc
+  labels:
+    app.kubernetes.io/part-of: cb-node
+    colabbio.io/protocol: dicom
+    colabbio.io/mode: {{ $protocols.dicom.mode | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- if eq $protocols.dicom.mode "local" }}
+    app: cb-local-orthanc-pacs
+    {{- else }}
+    app: cb-orthanc-vna-bridge
+    {{- end }}
+  ports:
+    - name: http-dicomweb
+      port: 8042
+      targetPort: 8042
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-omero
+  labels:
+    app.kubernetes.io/part-of: cb-node
+    colabbio.io/protocol: omero
+    colabbio.io/mode: {{ $protocols.omero.mode | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- if eq $protocols.omero.mode "local" }}
+    app: cb-local-omero-web
+    {{- else }}
+    app: cb-nginx-omero-gateway
+    {{- end }}
+  ports:
+    - name: http-omero
+      port: 4080
+      targetPort: 4080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-omop-db
+  labels:
+    app.kubernetes.io/part-of: cb-node
+    colabbio.io/protocol: omop
+    colabbio.io/mode: {{ $protocols.omop.mode | quote }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- if eq $protocols.omop.mode "local" }}
+    app: cb-local-omop-postgres
+    {{- else }}
+    app: cb-omop-postgres-fdw
+    {{- end }}
+  ports:
+    - name: tcp-postgres
+      port: 5432
+      targetPort: 5432
