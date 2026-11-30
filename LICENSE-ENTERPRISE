@@ -1,0 +1,35 @@
+ColabBio Enterprise & Sovereign Shared-Source License (ColabBio EE)
+Version 1.0 — November 2026
+
+Copyright (c) 2026 ColabBio (ColabBio Europe S.L. / ColabBio Inc.). All rights reserved.
+
+1. Scope of License
+This Enterprise License governs all files, packages, and modules explicitly designated
+as "ENTERPRISE_EE" or located within Enterprise directories (as listed in the repository
+NOTICE file). Open-Core modules in the same repository remain licensed under the Apache
+License, Version 2.0 (see LICENSE).
+
+2. Commercial & Institutional Grant
+Subject to an active written Subscription, Consortium Agreement, or Tier-3 Sovereign
+Shared-Source & Escrow Agreement with ColabBio:
+  (a) Authorized Hospital Nodes, Research Consortia, and Supercomputing Centers may
+      deploy, inspect, audit (ENS Alto / HIPAA / GDPR / EHDS / EU AI Act), and execute
+      the Software within their designated nodes.
+  (b) No raw clinical data or Protected Health Information (PHI) egress is required
+      by this Software.
+
+3. Restrictions
+Absent a valid written agreement with ColabBio, you may NOT:
+  (a) Use, deploy, host, or offer the Enterprise Software in production, clinical,
+      commercial, or multi-tenant SaaS/managed environments;
+  (b) Redistribute, sublicense, sell, or publish the Enterprise Software or derivative
+      competing control-plane products; or
+  (c) Circumvent cryptographic license keys, Cosign verification, or DPO Cohort
+      Security Boundary (ACL / Kill-Switch) controls.
+
+4. Disclaimer of Warranty
+THE ENTERPRISE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, EXCEPT AS EXPRESSLY STATED IN A SIGNED ENTERPRISE AGREEMENT.
+
+For commercial, hospital barter, or academic consortium licensing inquiries:
+licensing@colabbio.net | https://colabbio.net
