@@ -1,0 +1,12 @@
+ColabBio DevOps, Local/HPC Bootstrap & Sovereign Hospital Appliance (cb-devops)
+Copyright 2026 ColabBio
+
+Open-Core Bootstrap & Schemas (Apache License, Version 2.0 — see LICENSE):
+  - scripts/colabbio-local-init.sh (Local & SLURM/Apptainer Researcher Bootstrap)
+
+Enterprise Hospital Appliance & Multi-Node Orchestration (ColabBio EE — see LICENSE-ENTERPRISE):
+  - cluster/charts/cb-node
+  - scripts/colabbio-node-init.sh
+  - scripts/colabbio-cbundle.sh (Air-Gapped .cbundle Packager & Cosign Verifier)
+  - k8s/zot-oci-registry.yaml & k8s/rancher-fleet-edge-apps.yaml
+  - flagship/prad-multicenter/
