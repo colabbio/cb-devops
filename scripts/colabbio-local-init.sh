@@ -55,6 +55,15 @@ MEDVFS_DIR="${COLABBIO_MEDVFS_DIR:-$HOME/.colabbio/medvfs}"
 mkdir -p "${MEDVFS_DIR}/cohorts" "${MEDVFS_DIR}/cache"
 echo "[3/4] Userspace MedVFS staging directory ready at ${MEDVFS_DIR}"
 
+if command -v medvfs >/dev/null 2>&1; then
+  echo "[3a/4] Running MedVFS Doctor host pre-flight & NVMe cache microbenchmark..."
+  medvfs doctor --host-only --probe-io --cache-dir "${MEDVFS_DIR}/cache" || {
+    echo "⚠ medvfs doctor reported pre-flight issues (review remediation hints above)." >&2
+  }
+else
+  echo "[3a/4] 'medvfs' binary not found in \$PATH; skipping 'medvfs doctor --host-only --probe-io'."
+fi
+
 if [[ "$MODE" == "hpc" ]]; then
   SLURM_TEMPLATE="${MEDVFS_DIR}/colabbio_slurm_apptainer.sbatch"
   cat > "${SLURM_TEMPLATE}" <<'SBATCH'
