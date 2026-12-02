@@ -1,0 +1,67 @@
+{{- if and .Values.egressSync .Values.egressSync.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: "{{ .Release.Name }}-egress-sync"
+  labels:
+    app: cb-egress-sync
+    tenant: {{ .Values.node.tenantId }}
+    colabbio.io/component: transactional-sinks
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-egress-sync
+      tenant: {{ .Values.node.tenantId }}
+  template:
+    metadata:
+      labels:
+        app: cb-egress-sync
+        tenant: {{ .Values.node.tenantId }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cb-egress-sync
+          image: "{{ .Values.egressSync.image.repository | default "ghcr.io/colabbio/cb-egress-sync" }}:{{ .Values.egressSync.image.tag | default "latest" }}"
+          imagePullPolicy: {{ .Values.egressSync.image.pullPolicy | default "IfNotPresent" }}
+          args:
+            - "--config=/etc/colabbio/vfs.yaml"
+            - "--proxies=/etc/colabbio/proxies.yaml"
+            - "--grant-id={{ .Values.node.cohortGrantId }}"
+            - "--interval-seconds={{ .Values.egressSync.intervalSeconds | default 15 }}"
+            - "--on-exit=true"
+          env:
+            - name: COLABBIO_COHORT_GRANT_ID
+              value: {{ .Values.node.cohortGrantId | quote }}
+            - name: COLABBIO_PROXY_CONFIG_PATH
+              value: "/etc/colabbio/proxies.yaml"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: study-output-staging
+              mountPath: /data/output
+            - name: colabbio-manifests
+              mountPath: /etc/colabbio
+              readOnly: true
+            - name: sink-secrets
+              mountPath: /var/run/secrets/colabbio
+              readOnly: true
+      volumes:
+        - name: study-output-staging
+          emptyDir: {}
+        - name: colabbio-manifests
+          configMap:
+            name: "{{ .Release.Name }}-manifests"
+        - name: sink-secrets
+          secret:
+            secretName: "{{ .Values.egressSync.sinkSecretName | default "colabbio-sink-secrets" }}"
+            optional: true
+{{- end }}
