@@ -7,15 +7,17 @@ set -euo pipefail
 
 MODE="local"
 STUDY_FILE=""
+WITH_MEDGEMMA=false
 WORKSPACE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
 usage() {
   cat <<EOF
-Usage: colabbio init [--local | --hpc] [--study <study.yaml>]
+Usage: colabbio init [--local | --hpc] [--with-medgemma] [--study <study.yaml>]
 
 Options:
   --local          Zero-Kubernetes bootstrap for macOS/Linux laptops (uv + userspace MedVFS staging)
   --hpc            Rootless SLURM + Apptainer/Singularity bootstrap (MareNostrum 5 / NRP Nautilus)
+  --with-medgemma  Configure local sovereign MedGemma 2 E4B (Ollama/LiteRT-LM on localhost:11434/v1)
   --study <path>   Optional study.yaml manifest to validate against cb-specs schema
   -h, --help       Show this help message
 EOF
@@ -25,6 +27,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --local) MODE="local"; shift ;;
     --hpc)   MODE="hpc"; shift ;;
+    --with-medgemma) WITH_MEDGEMMA=true; shift ;;
     --study) STUDY_FILE="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
@@ -84,6 +87,23 @@ nextflow run "${COLABBIO_ORCHESTRATOR:-orchestrator.nf}" \
 SBATCH
   chmod +x "${SLURM_TEMPLATE}"
   echo "[3b/4] Generated rootless SLURM + Apptainer template: ${SLURM_TEMPLATE}"
+fi
+
+if [[ "$WITH_MEDGEMMA" == "true" ]]; then
+  MEDGEMMA_ENV="${MEDVFS_DIR}/medgemma_local.env"
+  cat > "${MEDGEMMA_ENV}" <<'ENV'
+COLABBIO_LLM_PROFILE=local-cpu
+colabbio.llm.provider=openai-compatible-edge
+colabbio.llm.base-url=http://localhost:11434/v1
+llm_model=medgemma2:e4b-q4
+ENV
+  echo "[3c/4] Wrote sovereign local MedGemma 2 E4B profile: ${MEDGEMMA_ENV}"
+  if command -v ollama >/dev/null 2>&1; then
+    echo "[3c/4] Ollama detected; pulling medgemma2:e4b-q4..."
+    ollama pull medgemma2:e4b-q4 || echo "⚠ Could not pull medgemma2:e4b-q4 offline; load GGUF manually." >&2
+  else
+    echo "[3c/4] Ollama not found in \$PATH; install Ollama or llama.cpp and serve medgemma2:e4b-q4 on :11434/v1."
+  fi
 fi
 
 # 4. Optional study.yaml schema validation
