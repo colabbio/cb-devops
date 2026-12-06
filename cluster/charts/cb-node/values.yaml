@@ -59,10 +59,24 @@ tritonServer:
     pullPolicy: IfNotPresent
   httpPort: 8000
   grpcPort: 8001
+  modelControlMode: explicit
   pollSeconds: 15
   storageClassName: local-fast-storage
   pvcSize: 20Gi
   modelRepoPath: /mnt/data/triton_models
+
+# Sovereign Multi-Tier MedGemma 2 Edge LLM Runtime (CB-PLAN-MEDGEMMA2-CORE-IMPL-048 / CB-ARCH-HYBRID-TRITON-VLLM-GPU-053)
+# Tiers: tier1-cpu-offline | tier2-small-gpu-e4b | tier3a-mid-gpu-trident | tier3b-mid-gpu-moe-q4 | tier4-large-gpu-moe-bf16
+llmRuntime:
+  enabled: true
+  tier: tier3a-mid-gpu-trident
+  port: 8008
+  modelId: "google/medgemma-2-e4b-it"
+  vllmSleepModeEnabled: true
+  gpuTimeSlicingReplicas: 4
+  storageClassName: local-fast-storage
+  pvcSize: 40Gi
+  weightsMountPath: /models
 
 trickleDownDaemon:
   enabled: true
