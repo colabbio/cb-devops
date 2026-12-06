@@ -1,0 +1,161 @@
+{{- if .Values.llmRuntime.enabled }}
+{{- $tier := .Values.llmRuntime.tier | default "tier3a-mid-gpu-trident" }}
+{{- $port := .Values.llmRuntime.port | default 8008 }}
+{{- $mount := .Values.llmRuntime.weightsMountPath | default "/models" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-nvidia-time-slicing-config
+  labels:
+    app: cb-node-llm-edge
+    tenant: {{ .Values.node.tenantId }}
+data:
+  any: |-
+    version: v1
+    flags:
+      migStrategy: none
+    sharing:
+      timeSlicing:
+        resources:
+          - name: nvidia.com/gpu
+            replicas: {{ .Values.llmRuntime.gpuTimeSlicingReplicas | default 4 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ .Release.Name }}-llm-weights-pvc
+  labels:
+    app: cb-node-llm-edge
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ .Values.llmRuntime.storageClassName | default "local-fast-storage" | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.llmRuntime.pvcSize | default "40Gi" | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-llm-edge
+  labels:
+    app: cb-node-llm-edge
+    tenant: {{ .Values.node.tenantId }}
+    colabbio.io/llm-tier: {{ $tier | quote }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-node-llm-edge
+  template:
+    metadata:
+      labels:
+        app: cb-node-llm-edge
+        tenant: {{ .Values.node.tenantId }}
+        colabbio.io/sandbox: zero-egress
+        colabbio.io/llm-tier: {{ $tier | quote }}
+    spec:
+      containers:
+        - name: llm-edge-engine
+          {{- if eq $tier "tier1-cpu-offline" }}
+          image: ghcr.io/ggerganov/llama.cpp:server
+          args:
+            - "-m"
+            - "{{ $mount }}/medgemma-2-e4b-it-q4_k_m.gguf"
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "{{ $port }}"
+            - "--ctx-size"
+            - "32768"
+          resources:
+            requests:
+              cpu: "2000m"
+              memory: "6Gi"
+            limits:
+              cpu: "8000m"
+              memory: "12Gi"
+          {{- else }}
+          image: vllm/vllm-openai:v0.7.3
+          env:
+            - name: VLLM_SERVER_DEV_MODE
+              value: {{ ternary "1" "0" (.Values.llmRuntime.vllmSleepModeEnabled | default true) | quote }}
+            - name: HF_HUB_OFFLINE
+              value: "1"
+          args:
+            - "--host"
+            - "0.0.0.0"
+            - "--port"
+            - "{{ $port }}"
+            - "--served-model-name"
+            - {{ .Values.llmRuntime.modelId | default "google/medgemma-2-e4b-it" | quote }}
+            {{- if eq $tier "tier2-small-gpu-e4b" }}
+            - "--model"
+            - "{{ $mount }}/medgemma-2-e4b-it-int4"
+            - "--quantization"
+            - "bitsandbytes"
+            - "--gpu-memory-utilization"
+            - "0.45"
+            - "--enable-sleep-mode"
+            {{- else if eq $tier "tier3a-mid-gpu-trident" }}
+            - "--model"
+            - "{{ $mount }}/medgemma-2-e4b-it-int8"
+            - "--gpu-memory-utilization"
+            - "0.55"
+            - "--enable-sleep-mode"
+            - "--enable-lora"
+            {{- else if eq $tier "tier3b-mid-gpu-moe-q4" }}
+            - "--model"
+            - "{{ $mount }}/medgemma-2-26b-moe-it-awq"
+            - "--quantization"
+            - "awq"
+            - "--gpu-memory-utilization"
+            - "0.85"
+            - "--enable-sleep-mode"
+            {{- else }}
+            - "--model"
+            - "{{ $mount }}/medgemma-2-26b-moe-it"
+            - "--dtype"
+            - "bfloat16"
+            - "--tensor-parallel-size"
+            - "2"
+            {{- end }}
+          resources:
+            requests:
+              cpu: "2000m"
+              memory: "12Gi"
+              nvidia.com/gpu: {{ ternary 2 1 (eq $tier "tier4-large-gpu-moe-bf16") }}
+            limits:
+              cpu: "8000m"
+              memory: "32Gi"
+              nvidia.com/gpu: {{ ternary 2 1 (eq $tier "tier4-large-gpu-moe-bf16") }}
+          {{- end }}
+          ports:
+            - name: http-openai
+              containerPort: {{ $port }}
+          volumeMounts:
+            - name: llm-weights
+              mountPath: {{ $mount }}
+              readOnly: true
+      volumes:
+        - name: llm-weights
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-llm-weights-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-llm-edge
+  labels:
+    app: cb-node-llm-edge
+    tenant: {{ .Values.node.tenantId }}
+spec:
+  type: ClusterIP
+  selector:
+    app: cb-node-llm-edge
+  ports:
+    - name: http-openai
+      port: {{ $port }}
+      targetPort: {{ $port }}
+{{- end }}

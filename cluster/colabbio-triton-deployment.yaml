@@ -21,7 +21,7 @@ spec:
       - name: tritonserver
         image: nvcr.io/nvidia/tritonserver:23.10-py3
         command: ["tritonserver"]
-        args: ["--model-repository=/models", "--strict-model-config=false", "--allow-metrics=true"]
+        args: ["--model-repository=/models", "--model-control-mode=explicit", "--strict-model-config=false", "--allow-metrics=true"]
         ports:
         - containerPort: 8000
           name: http

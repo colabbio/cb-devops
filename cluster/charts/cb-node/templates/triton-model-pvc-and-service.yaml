@@ -42,8 +42,10 @@ spec:
           args:
             - "tritonserver"
             - "--model-repository={{ .Values.tritonServer.modelRepoPath }}"
-            - "--model-control-mode=poll"
+            - "--model-control-mode={{ .Values.tritonServer.modelControlMode | default "explicit" }}"
+            {{- if eq (.Values.tritonServer.modelControlMode | default "explicit") "poll" }}
             - "--repository-poll-secs={{ .Values.tritonServer.pollSeconds }}"
+            {{- end }}
           ports:
             - name: http-triton
               containerPort: {{ .Values.tritonServer.httpPort }}
