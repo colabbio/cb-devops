@@ -9,7 +9,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  colabbio-cbundle.sh build --study <study.yaml> --vfs <vfs.yaml> [--proxy <proxy.yaml>] [--app <app.yaml>] [--model <model.yaml>] --output <out.cbundle>
+  colabbio-cbundle.sh build --study <study.yaml> --vfs <vfs.yaml> [--proxy <proxy.yaml>] [--app <app.yaml>] [--model <model.yaml>] [--llm-tier <tier>] [--triton-models <m1,m2>] --output <out.cbundle>
   colabbio-cbundle.sh verify <bundle.cbundle>
   colabbio-cbundle.sh import <bundle.cbundle> --grant-id <GRANT_ID> [--control-plane <http://localhost:8080>]
 EOF
@@ -25,7 +25,7 @@ check_zero_plaintext_secrets() {
 }
 
 cmd_build() {
-  local study="" vfs="" proxy="" app="" model="" output=""
+  local study="" vfs="" proxy="" app="" model="" llm_tier="" triton_models="" output=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --study) study="$2"; shift 2 ;;
@@ -33,6 +33,8 @@ cmd_build() {
       --proxy) proxy="$2"; shift 2 ;;
       --app) app="$2"; shift 2 ;;
       --model) model="$2"; shift 2 ;;
+      --llm-tier) llm_tier="$2"; shift 2 ;;
+      --triton-models) triton_models="$2"; shift 2 ;;
       --output|-o) output="$2"; shift 2 ;;
       *) echo "Unknown argument: $1" >&2; usage; exit 1 ;;
     esac
@@ -60,7 +62,7 @@ cmd_build() {
     fi
   done
 
-  STAGE_DIR="$stage_dir" python3 - <<'PY'
+  STAGE_DIR="$stage_dir" LLM_TIER="$llm_tier" TRITON_MODELS="$triton_models" python3 - <<'PY'
 import hashlib, json, os, time
 from pathlib import Path
 
@@ -70,10 +72,13 @@ for p in sorted((stage / "manifests").iterdir()):
     digest = hashlib.sha256(p.read_bytes()).hexdigest()
     entries.append({"path": f"manifests/{p.name}", "sha256": digest, "size_bytes": p.stat().st_size})
 
+triton_list = [m.strip() for m in os.environ.get("TRITON_MODELS", "").split(",") if m.strip()]
 manifest = {
     "format": "colabbio.cbundle/v1",
     "created_at_epoch": int(time.time()),
     "zero_plaintext_secrets_verified": True,
+    "llm_tier": os.environ.get("LLM_TIER", "") or None,
+    "triton_models": triton_list,
     "files": entries,
 }
 (stage / "cbundle-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

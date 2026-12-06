@@ -81,8 +81,31 @@ case "${1:-}" in
     echo "GCP: ${STATE}"
     ;;
 
+  enable-time-slicing)
+    REPLICAS="${GPU_TIME_SLICING_REPLICAS:-4}"
+    NS="${GPU_OPERATOR_NAMESPACE:-gpu-operator}"
+    log "Applying NVIDIA GPU Time-Slicing (${REPLICAS}x replicas) ConfigMap in namespace '${NS}'..."
+    cat <<YAML | $KUBECTL apply -n "$NS" -f -
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: time-slicing-config
+data:
+  any: |-
+    version: v1
+    flags:
+      migStrategy: none
+    sharing:
+      timeSlicing:
+        resources:
+          - name: nvidia.com/gpu
+            replicas: ${REPLICAS}
+YAML
+    log "GPU Time-Slicing ConfigMap applied (${REPLICAS}x)."
+    ;;
+
   *)
-    echo "Usage: $0 {start|stop|status}"
+    echo "Usage: $0 {start|stop|status|enable-time-slicing}"
     echo ""
     echo "Environment variables:"
     echo "  GPU_VM_NAME   VM instance name (default: colabbio-mini-vm)"
