@@ -1,0 +1,37 @@
+name: Release EE (Enterprise Helm Overlay & Air-Gapped .cbundle)
+
+on:
+  pull_request:
+    paths:
+      - 'cluster/charts/cb-node/**'
+      - 'scripts/colabbio-cbundle.sh'
+      - '.github/workflows/release-ee.yml'
+  push:
+    branches:
+      - main
+
+jobs:
+  verify-ee-release:
+    name: Validate EE Helm Overlay & Offline MCP .cbundle (--edition ee)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint and template cb-node (EE overlay)
+        run: |
+          helm lint cluster/charts/cb-node -f cluster/charts/cb-node/values-ee.yaml
+          helm template cb-node-ee cluster/charts/cb-node -f cluster/charts/cb-node/values-ee.yaml | grep -q 'registry.colabbio.com/cb-svc-ai-ee'
+
+      - name: Verify .cbundle EE build with offline zero-telemetry MCP
+        run: |
+          bash -n scripts/colabbio-cbundle.sh
+          TMPD="$(mktemp -d)"
+          printf "id: ee-smoke-study\n" > "$TMPD/study.yaml"
+          printf "version: v1\n" > "$TMPD/vfs.yaml"
+          bash scripts/colabbio-cbundle.sh build --study "$TMPD/study.yaml" --vfs "$TMPD/vfs.yaml" --edition ee --include-offline-mcp --output "$TMPD/ee.cbundle"
+          bash scripts/colabbio-cbundle.sh verify "$TMPD/ee.cbundle"
+          tar -xOzf "$TMPD/ee.cbundle" cbundle-manifest.json | grep -q '"zero_telemetry": true'
