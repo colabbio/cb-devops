@@ -9,7 +9,7 @@ set -euo pipefail
 usage() {
   cat <<'EOF'
 Usage:
-  colabbio-cbundle.sh build --study <study.yaml> --vfs <vfs.yaml> [--proxy <proxy.yaml>] [--app <app.yaml>] [--model <model.yaml>] [--edition <oss|ee>] [--llm-tier <tier>] [--triton-models <m1,m2>] --output <out.cbundle>
+  colabbio-cbundle.sh build --study <study.yaml> --vfs <vfs.yaml> [--proxy <proxy.yaml>] [--app <app.yaml>] [--model <model.yaml>] [--edition <oss|ee>] [--include-offline-mcp] [--llm-tier <tier>] [--triton-models <m1,m2>] --output <out.cbundle>
   colabbio-cbundle.sh verify <bundle.cbundle>
   colabbio-cbundle.sh import <bundle.cbundle> --grant-id <GRANT_ID> [--control-plane <http://localhost:8080>]
 EOF
@@ -25,7 +25,7 @@ check_zero_plaintext_secrets() {
 }
 
 cmd_build() {
-  local study="" vfs="" proxy="" app="" model="" edition="oss" llm_tier="" triton_models="" output=""
+  local study="" vfs="" proxy="" app="" model="" edition="oss" include_offline_mcp="false" llm_tier="" triton_models="" output=""
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --study) study="$2"; shift 2 ;;
@@ -34,6 +34,7 @@ cmd_build() {
       --app) app="$2"; shift 2 ;;
       --model) model="$2"; shift 2 ;;
       --edition) edition="$2"; shift 2 ;;
+      --include-offline-mcp) include_offline_mcp="true"; shift 1 ;;
       --llm-tier) llm_tier="$2"; shift 2 ;;
       --triton-models) triton_models="$2"; shift 2 ;;
       --output|-o) output="$2"; shift 2 ;;
@@ -68,7 +69,7 @@ cmd_build() {
     fi
   done
 
-  STAGE_DIR="$stage_dir" EDITION="$edition" LLM_TIER="$llm_tier" TRITON_MODELS="$triton_models" python3 - <<'PY'
+  STAGE_DIR="$stage_dir" EDITION="$edition" INCLUDE_OFFLINE_MCP="$include_offline_mcp" LLM_TIER="$llm_tier" TRITON_MODELS="$triton_models" python3 - <<'PY'
 import hashlib, json, os, time
 from pathlib import Path
 
@@ -79,9 +80,15 @@ for p in sorted((stage / "manifests").iterdir()):
     entries.append({"path": f"manifests/{p.name}", "sha256": digest, "size_bytes": p.stat().st_size})
 
 triton_list = [m.strip() for m in os.environ.get("TRITON_MODELS", "").split(",") if m.strip()]
+offline_mcp = (
+    {"enabled": True, "zero_telemetry": True, "local_registry": "/api/v1/mcp/registry"}
+    if os.environ.get("INCLUDE_OFFLINE_MCP") == "true"
+    else None
+)
 manifest = {
     "format": "colabbio.cbundle/v1",
     "edition": os.environ.get("EDITION", "oss"),
+    "offline_mcp": offline_mcp,
     "created_at_epoch": int(time.time()),
     "zero_plaintext_secrets_verified": True,
     "llm_tier": os.environ.get("LLM_TIER", "") or None,

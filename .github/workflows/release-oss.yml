@@ -1,0 +1,40 @@
+name: Release OSS (Apache-2.0 Helm & Bundle)
+
+on:
+  pull_request:
+    paths:
+      - 'cluster/charts/cb-node/**'
+      - 'scripts/colabbio-cbundle.sh'
+      - '.github/workflows/release-oss.yml'
+  push:
+    branches:
+      - main
+
+jobs:
+  verify-oss-release:
+    name: Validate OSS Helm Chart & .cbundle (--edition oss)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Lint and template cb-node (OSS default)
+        run: |
+          helm lint cluster/charts/cb-node
+          if helm template cb-node-oss cluster/charts/cb-node | grep -qE 'registry\.colabbio\.com/.*-ee'; then
+            echo "[FAIL] Enterprise EE image leaked into OSS Helm render"
+            exit 1
+          fi
+
+      - name: Verify .cbundle OSS build & zero-plaintext-secrets
+        run: |
+          bash -n scripts/colabbio-cbundle.sh
+          TMPD="$(mktemp -d)"
+          printf "id: oss-smoke-study\n" > "$TMPD/study.yaml"
+          printf "version: v1\n" > "$TMPD/vfs.yaml"
+          bash scripts/colabbio-cbundle.sh build --study "$TMPD/study.yaml" --vfs "$TMPD/vfs.yaml" --edition oss --output "$TMPD/oss.cbundle"
+          bash scripts/colabbio-cbundle.sh verify "$TMPD/oss.cbundle"
+          tar -xOzf "$TMPD/oss.cbundle" cbundle-manifest.json | grep -q '"edition": "oss"'
