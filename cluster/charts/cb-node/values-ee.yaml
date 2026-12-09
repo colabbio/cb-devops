@@ -1,0 +1,41 @@
+# ==============================================================================
+# ColabBio Federated Hospital Edge Node — Enterprise Edition (EE) Helm Overlay
+# Specification: CB-PLAN-OPENCORE-SEPARATION-CICD-058 (colabbio/cb-docs#72)
+# Usage: helm upgrade --install cb-node ./cluster/charts/cb-node -f ./cluster/charts/cb-node/values-ee.yaml
+# ==============================================================================
+
+node:
+  edition: ee
+  zeroEgress: true
+
+controlPlane:
+  image:
+    repository: registry.colabbio.com/cb-svc-ai-ee
+    tag: latest
+    pullPolicy: IfNotPresent
+
+fhirProxy:
+  enabled: true
+  image:
+    repository: registry.colabbio.com/cb-svc-fhir-proxy-ee
+    tag: latest
+    pullPolicy: IfNotPresent
+
+workstation:
+  image:
+    repository: registry.colabbio.com/cb-hospital-workstation
+    tag: latest
+    pullPolicy: IfNotPresent
+
+copilotSidecar:
+  enabled: true
+  image:
+    repository: registry.colabbio.com/cb-copilot-ee
+    tag: latest
+    pullPolicy: IfNotPresent
+
+zotRegistry:
+  enabled: true
+  port: 5000
+  remoteHubUrl: "https://registry.colabbio.com"
+  cosignVerify: true
