@@ -30,7 +30,7 @@ ColabBio Zero-Clone Installer
 Options:
   --solo              Download docker-compose.solo.yml for a solo workstation (no K8s)
   --start             With --solo, immediately run 'docker compose -f docker-compose.solo.yml up -d'
-  --llm-cpu           Enable local sovereign Ollama (medgemma2:e4b-q4) on CPU (:11434/v1)
+  --llm-cpu           Enable local sovereign Ollama (medgemma2:e4b) on CPU (:11434/v1)
   --report            Run 'cb-node node report' after installation to verify services, sources & credentials
   --vm <format>       Download & verify pre-baked VM image (qcow2 | ova | vhdx)
   --version <tag>     Release tag to install (default: latest)
@@ -133,8 +133,8 @@ main() {
     if [[ "$START_SOLO" == "true" ]]; then
       if [[ "$LLM_CPU" == "true" ]]; then
         docker compose -f docker-compose.solo.yml --profile llm-cpu up -d
-        echo "[colabbio] Pulling MedGemma 2 E4B Q4 (CPU) in cb-solo-ollama-cpu..."
-        docker exec cb-solo-ollama-cpu ollama pull medgemma2:e4b-q4 || echo "[colabbio] WARN: could not pull medgemma2:e4b-q4 automatically." >&2
+        echo "[colabbio] Pulling MedGemma 2 E4B (CPU) in cb-solo-ollama-cpu..."
+        docker exec cb-solo-ollama-cpu ollama pull medgemma2:e4b || echo "[colabbio] WARN: could not pull medgemma2:e4b automatically." >&2
       else
         docker compose -f docker-compose.solo.yml up -d
       fi

@@ -52,7 +52,7 @@ services:
       COLABBIO_MEDVFS_URL: http://medvfs:8090
       COLABBIO_PROXIES_CONFIG: /etc/colabbio/proxies.yaml
       COLABBIO_LLM_BASE_URL: ${COLABBIO_LLM_BASE_URL:-http://ollama:11434/v1}
-      LLM_MODEL: ${LLM_MODEL:-medgemma2:e4b-q4}
+      LLM_MODEL: ${LLM_MODEL:-medgemma2:e4b}
     volumes:
       - ${CB_CONFIG_DIR:-./config}:/etc/colabbio:ro
       - medvfs-mount:/mnt/medvfs:ro

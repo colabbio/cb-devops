@@ -88,7 +88,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --nvidia-driver  NVIDIA driver version (default: 535)"
       echo "  --offline        Install from local offline bundle"
       echo "  --report         Run 'cb-node node report' / 'medvfs doctor' after bootstrap"
-      echo "  --llm-cpu        Enable local sovereign Ollama (medgemma2:e4b-q4) on CPU"
+      echo "  --llm-cpu        Enable local sovereign Ollama (medgemma2:e4b) on CPU"
       exit 0
       ;;
     *) err "Unknown option: $1"; exit 1 ;;

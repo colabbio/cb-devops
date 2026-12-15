@@ -96,14 +96,14 @@ if [[ "$WITH_MEDGEMMA" == "true" ]]; then
 COLABBIO_LLM_PROFILE=local-cpu
 colabbio.llm.provider=openai-compatible-edge
 colabbio.llm.base-url=http://localhost:11434/v1
-llm_model=medgemma2:e4b-q4
+llm_model=medgemma2:e4b
 ENV
   echo "[3c/4] Wrote sovereign local MedGemma 2 E4B profile: ${MEDGEMMA_ENV}"
   if command -v ollama >/dev/null 2>&1; then
-    echo "[3c/4] Ollama detected; pulling medgemma2:e4b-q4..."
-    ollama pull medgemma2:e4b-q4 || echo "⚠ Could not pull medgemma2:e4b-q4 offline; load GGUF manually." >&2
+    echo "[3c/4] Ollama detected; pulling medgemma2:e4b..."
+    ollama pull medgemma2:e4b || echo "⚠ Could not pull medgemma2:e4b offline; load GGUF manually." >&2
   else
-    echo "[3c/4] Ollama not found in \$PATH; install Ollama or llama.cpp and serve medgemma2:e4b-q4 on :11434/v1."
+    echo "[3c/4] Ollama not found in \$PATH; install Ollama or llama.cpp and serve medgemma2:e4b on :11434/v1."
   fi
 fi
 
