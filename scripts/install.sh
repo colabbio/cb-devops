@@ -15,6 +15,7 @@ BIN_DIR="${COLABBIO_BIN_DIR:-/usr/local/bin}"
 MODE="cli"
 START_SOLO="false"
 RUN_REPORT="false"
+WITH_MEDGEMMA_CPU="false"
 VM_FORMAT=""
 BASE_URL="${COLABBIO_DIST_URL:-https://github.com/colabbio}"
 CLI_GCS_URL="${COLABBIO_CLI_GCS_URL:-https://storage.googleapis.com/colabbio-releases-public/cli}"
@@ -29,6 +30,7 @@ ColabBio Zero-Clone Installer
 Options:
   --solo              Download docker-compose.solo.yml for a solo workstation (no K8s)
   --start             With --solo, immediately run 'docker compose -f docker-compose.solo.yml up -d'
+  --with-medgemma-cpu Start local sovereign MedGemma 2 (medgemma2:e4b-q4) on CPU via Ollama (:11434/v1)
   --report            Run 'cb-node node report' after installation to verify services, sources & credentials
   --vm <format>       Download & verify pre-baked VM image (qcow2 | ova | vhdx)
   --version <tag>     Release tag to install (default: latest)
@@ -41,6 +43,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --solo) MODE="solo"; shift ;;
     --start) START_SOLO="true"; shift ;;
+    --with-medgemma-cpu) WITH_MEDGEMMA_CPU="true"; shift ;;
     --report) RUN_REPORT="true"; shift ;;
     --vm) MODE="vm"; VM_FORMAT="${2:?--vm requires qcow2|ova|vhdx}"; shift 2 ;;
     --version) VERSION="${2:?--version requires a value}"; shift 2 ;;
@@ -128,9 +131,19 @@ main() {
     download_file "$compose_url" "docker-compose.solo.yml"
     echo "[colabbio] Saved ./docker-compose.solo.yml"
     if [[ "$START_SOLO" == "true" ]]; then
-      docker compose -f docker-compose.solo.yml up -d
+      if [[ "$WITH_MEDGEMMA_CPU" == "true" ]]; then
+        docker compose -f docker-compose.solo.yml --profile medgemma-cpu up -d
+        echo "[colabbio] Pulling MedGemma 2 E4B Q4 (CPU) in cb-solo-ollama-cpu..."
+        docker exec cb-solo-ollama-cpu ollama pull medgemma2:e4b-q4 || echo "[colabbio] WARN: could not pull medgemma2:e4b-q4 automatically." >&2
+      else
+        docker compose -f docker-compose.solo.yml up -d
+      fi
     else
-      echo "[colabbio] Run: docker compose -f docker-compose.solo.yml up -d"
+      if [[ "$WITH_MEDGEMMA_CPU" == "true" ]]; then
+        echo "[colabbio] Run: docker compose -f docker-compose.solo.yml --profile medgemma-cpu up -d"
+      else
+        echo "[colabbio] Run: docker compose -f docker-compose.solo.yml up -d"
+      fi
     fi
     if [[ "$RUN_REPORT" == "true" ]] && command -v cb-node >/dev/null 2>&1; then
       cb-node node report --compose-file docker-compose.solo.yml
