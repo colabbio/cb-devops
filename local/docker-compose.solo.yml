@@ -144,7 +144,7 @@ services:
   ollama:
     image: ollama/ollama:latest
     container_name: cb-solo-ollama-cpu
-    profiles: ["medgemma-cpu", "ai-cpu"]
+    profiles: ["llm-cpu", "medgemma-cpu"]
     ports:
       - "11434:11434"
     environment:

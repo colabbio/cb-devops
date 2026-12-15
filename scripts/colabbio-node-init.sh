@@ -38,6 +38,7 @@ CHART_PATH=""          # Override for local chart path (dev)
 NFS_EXPORT_PATH="/mnt/colabbio"
 OFFLINE_MODE="false"
 RUN_REPORT="false"
+LLM_CPU="false"
 
 # ── Colors ──────────────────────────────────────────────────────────────────
 RED='\033[0;31m'
@@ -67,6 +68,7 @@ while [[ $# -gt 0 ]]; do
     --nvidia-driver)  NVIDIA_DRIVER="$2";  shift 2 ;;
     --offline)        OFFLINE_MODE="true"; shift 1 ;;
     --report)         RUN_REPORT="true";   shift 1 ;;
+    --llm-cpu)        LLM_CPU="true";      shift 1 ;;
     --help|-h)
       echo "ColabBio Node Init v${VERSION}"
       echo ""
@@ -86,6 +88,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --nvidia-driver  NVIDIA driver version (default: 535)"
       echo "  --offline        Install from local offline bundle"
       echo "  --report         Run 'cb-node node report' / 'medvfs doctor' after bootstrap"
+      echo "  --llm-cpu        Enable local sovereign Ollama (medgemma2:e4b-q4) on CPU"
       exit 0
       ;;
     *) err "Unknown option: $1"; exit 1 ;;
@@ -343,6 +346,7 @@ if [[ "$ROLE" == "master" ]]; then
     microk8s helm3 upgrade --install colabbio-rwe colabbio/rwe-stack \
       --namespace "${NAMESPACE}" \
       --set global.storageClass="${STORAGE_CLASS}" \
+      ${LLM_CPU:+--set ollama.enabled="${LLM_CPU}"} \
       --wait --timeout 10m
   fi
 

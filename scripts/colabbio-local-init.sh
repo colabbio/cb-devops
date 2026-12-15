@@ -17,7 +17,8 @@ Usage: colabbio init [--local | --hpc] [--with-medgemma] [--study <study.yaml>]
 Options:
   --local          Zero-Kubernetes bootstrap for macOS/Linux laptops (uv + userspace MedVFS staging)
   --hpc            Rootless SLURM + Apptainer/Singularity bootstrap (MareNostrum 5 / NRP Nautilus)
-  --with-medgemma  Configure local sovereign MedGemma 2 E4B (Ollama/LiteRT-LM on localhost:11434/v1)
+  --llm-cpu        Configure local sovereign MedGemma 2 E4B on CPU (Ollama/LiteRT-LM on localhost:11434/v1)
+  --with-medgemma  Alias for --llm-cpu
   --study <path>   Optional study.yaml manifest to validate against cb-specs schema
   -h, --help       Show this help message
 EOF
@@ -27,7 +28,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --local) MODE="local"; shift ;;
     --hpc)   MODE="hpc"; shift ;;
-    --with-medgemma) WITH_MEDGEMMA=true; shift ;;
+    --llm-cpu|--with-medgemma) WITH_MEDGEMMA=true; shift ;;
     --study) STUDY_FILE="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown option: $1" >&2; usage; exit 1 ;;
