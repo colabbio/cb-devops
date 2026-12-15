@@ -14,6 +14,7 @@ VERSION="${COLABBIO_VERSION:-latest}"
 BIN_DIR="${COLABBIO_BIN_DIR:-/usr/local/bin}"
 MODE="cli"
 START_SOLO="false"
+RUN_REPORT="false"
 VM_FORMAT=""
 BASE_URL="${COLABBIO_DIST_URL:-https://github.com/colabbio}"
 CLI_GCS_URL="${COLABBIO_CLI_GCS_URL:-https://storage.googleapis.com/colabbio-releases-public/cli}"
@@ -28,6 +29,7 @@ ColabBio Zero-Clone Installer
 Options:
   --solo              Download docker-compose.solo.yml for a solo workstation (no K8s)
   --start             With --solo, immediately run 'docker compose -f docker-compose.solo.yml up -d'
+  --report            Run 'cb-node node report' after installation to verify services, sources & credentials
   --vm <format>       Download & verify pre-baked VM image (qcow2 | ova | vhdx)
   --version <tag>     Release tag to install (default: latest)
   --bin-dir <path>    Destination directory for CLI binaries (default: /usr/local/bin)
@@ -39,6 +41,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --solo) MODE="solo"; shift ;;
     --start) START_SOLO="true"; shift ;;
+    --report) RUN_REPORT="true"; shift ;;
     --vm) MODE="vm"; VM_FORMAT="${2:?--vm requires qcow2|ova|vhdx}"; shift 2 ;;
     --version) VERSION="${2:?--version requires a value}"; shift 2 ;;
     --bin-dir) BIN_DIR="${2:?--bin-dir requires a value}"; shift 2 ;;
@@ -129,6 +132,9 @@ main() {
     else
       echo "[colabbio] Run: docker compose -f docker-compose.solo.yml up -d"
     fi
+    if [[ "$RUN_REPORT" == "true" ]] && command -v cb-node >/dev/null 2>&1; then
+      cb-node node report --compose-file docker-compose.solo.yml
+    fi
     exit 0
   fi
 
@@ -153,6 +159,9 @@ main() {
 
   install_binary "cb-vfs" "medvfs" "$platform" "$tmpdir"
   install_java_cli "$tmpdir"
+  if [[ "$RUN_REPORT" == "true" ]]; then
+    "${BIN_DIR}/cb-node" node report || true
+  fi
   echo "[colabbio] Done. Next: cb-node init --profile solo (or --profile hospital)"
 }
 

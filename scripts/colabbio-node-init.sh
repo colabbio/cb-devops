@@ -37,6 +37,7 @@ NVIDIA_DRIVER="535"
 CHART_PATH=""          # Override for local chart path (dev)
 NFS_EXPORT_PATH="/mnt/colabbio"
 OFFLINE_MODE="false"
+RUN_REPORT="false"
 
 # ── Colors ──────────────────────────────────────────────────────────────────
 RED='\033[0;31m'
@@ -65,6 +66,7 @@ while [[ $# -gt 0 ]]; do
     --chart-path)     CHART_PATH="$2";     shift 2 ;;
     --nvidia-driver)  NVIDIA_DRIVER="$2";  shift 2 ;;
     --offline)        OFFLINE_MODE="true"; shift 1 ;;
+    --report)         RUN_REPORT="true";   shift 1 ;;
     --help|-h)
       echo "ColabBio Node Init v${VERSION}"
       echo ""
@@ -83,6 +85,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --chart-path     Local path to rwe-stack chart (dev only)"
       echo "  --nvidia-driver  NVIDIA driver version (default: 535)"
       echo "  --offline        Install from local offline bundle"
+      echo "  --report         Run 'cb-node node report' / 'medvfs doctor' after bootstrap"
       exit 0
       ;;
     *) err "Unknown option: $1"; exit 1 ;;
@@ -399,6 +402,17 @@ cat <<EOF > /etc/colabbio/node-manifest.json
 EOF
 
 log "Node manifest saved to /etc/colabbio/node-manifest.json"
+
+if [[ "$RUN_REPORT" == "true" ]]; then
+  step "Post-Install Operational Health Report"
+  if command -v cb-node >/dev/null 2>&1; then
+    cb-node node report --namespace "$NAMESPACE" ${NODE_YAML:+--node-yaml "$NODE_YAML"} || true
+  elif command -v medvfs >/dev/null 2>&1; then
+    medvfs doctor --host-only || true
+  else
+    warn "Neither cb-node nor medvfs found in PATH for post-install report."
+  fi
+fi
 
 echo -e "${GREEN}╚═══════════════════════════════════════════════════════╝${NC}"
 echo ""
