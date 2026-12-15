@@ -20,9 +20,10 @@
 # ─────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
 
-VERSION="0.1.0"
+VERSION="0.7.0"
 
 # ── Defaults ────────────────────────────────────────────────────────────────
+NODE_YAML=""
 ROLE="master"
 LICENSE_KEY=""
 TAILSCALE_KEY=""
@@ -52,6 +53,7 @@ step() { echo -e "\n${BLUE}═════════════════�
 # ── Parse args ──────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --node-yaml|-f)   NODE_YAML="$2";      shift 2 ;;
     --role)           ROLE="$2";           shift 2 ;;
     --license-key)    LICENSE_KEY="$2";    shift 2 ;;
     --tailscale-key)  TAILSCALE_KEY="$2";  shift 2 ;;
@@ -69,6 +71,7 @@ while [[ $# -gt 0 ]]; do
       echo "Usage: $0 [options]"
       echo ""
       echo "Options:"
+      echo "  --node-yaml, -f  Declarative node.yaml (node.v1) to configure distro/namespace/sandbox"
       echo "  --role           master | worker | gpu-worker (default: master)"
       echo "  --license-key    MedVFS license key (required for master)"
       echo "  --tailscale-key  Tailscale auth key for mesh networking"
@@ -85,6 +88,30 @@ while [[ $# -gt 0 ]]; do
     *) err "Unknown option: $1"; exit 1 ;;
   esac
 done
+
+# ── Parse optional node.yaml (CB-SPEC-NODE-DEPLOY-069) ──────────────────────
+if [[ -n "$NODE_YAML" ]]; then
+  if [[ ! -f "$NODE_YAML" ]]; then
+    err "node.yaml not found at: $NODE_YAML"
+    exit 1
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    eval "$(python3 - "$NODE_YAML" <<'PYEOF'
+import sys, shlex, yaml
+with open(sys.argv[1], "r", encoding="utf-8") as f:
+    doc = yaml.safe_load(f) or {}
+rt = doc.get("runtime") or {}
+if rt.get("distro"):
+    print(f"K8S_DISTRO={shlex.quote(str(rt['distro']))}")
+if rt.get("namespace"):
+    print(f"NAMESPACE={shlex.quote(str(rt['namespace']))}")
+PYEOF
+)"
+    log "Loaded runtime settings from $NODE_YAML (distro=$K8S_DISTRO, namespace=$NAMESPACE)"
+  else
+    warn "python3 not found; ignoring --node-yaml $NODE_YAML"
+  fi
+fi
 
 # ── Validation ──────────────────────────────────────────────────────────────
 if [[ "$ROLE" != "master" && "$ROLE" != "worker" && "$ROLE" != "gpu-worker" ]]; then
