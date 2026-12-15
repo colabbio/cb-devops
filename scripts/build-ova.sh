@@ -46,11 +46,11 @@ autoinstall:
     - echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /target/etc/sudoers.d/ubuntu
 EOF
 
-packer init colabbio-edge-node.pkr.hcl
-packer validate colabbio-edge-node.pkr.hcl
-
-echo "==> Step 3: Baking VM Image with Packer..."
 if [[ "$SKIP_PACKER" != "true" ]]; then
+  packer init colabbio-edge-node.pkr.hcl
+  packer validate colabbio-edge-node.pkr.hcl
+
+  echo "==> Step 3: Baking VM Image with Packer..."
   echo "Note: This process will download the Ubuntu ISO and take 15-30 minutes."
   packer build -var "bundle_path=../scripts/${BUNDLE_FILE}" colabbio-edge-node.pkr.hcl
 fi
