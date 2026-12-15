@@ -11,27 +11,27 @@ node:
 controlPlane:
   image:
     repository: registry.colabbio.com/cb-svc-ai-ee
-    tag: latest
+    tag: v0.7.0-ee
     pullPolicy: IfNotPresent
 
 fhirProxy:
   enabled: true
   image:
     repository: registry.colabbio.com/cb-svc-fhir-proxy-ee
-    tag: latest
+    tag: v0.7.0-ee
     pullPolicy: IfNotPresent
 
 workstation:
   image:
     repository: registry.colabbio.com/cb-hospital-workstation
-    tag: latest
+    tag: v0.7.0-ee
     pullPolicy: IfNotPresent
 
 copilotSidecar:
   enabled: true
   image:
     repository: registry.colabbio.com/cb-copilot-ee
-    tag: latest
+    tag: v0.7.0-ee
     pullPolicy: IfNotPresent
 
 zotRegistry:
