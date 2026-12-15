@@ -1,0 +1,49 @@
+name: Release OCI Helm Charts (ghcr.io)
+
+on:
+  push:
+    tags:
+      - 'v*'
+    paths:
+      - 'cluster/charts/cb-node/**'
+      - 'cluster/charts/rwe-stack/**'
+      - '.github/workflows/release-charts.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Chart version tag (e.g. 0.1.0)'
+        required: true
+        default: '0.7.0'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish-oci-charts:
+    name: Lint, Package & Push Helm Charts to ghcr.io
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Helm
+        uses: azure/setup-helm@v4
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package and push cb-node & rwe-stack charts
+        run: |
+          CHART_VER="${{ github.event.inputs.tag || github.ref_name }}"
+          CHART_VER="${CHART_VER#v}"
+          mkdir -p dist-charts
+          for chart in cb-node rwe-stack; do
+            helm lint "cluster/charts/$chart"
+            helm package "cluster/charts/$chart" --version "$CHART_VER" -d dist-charts
+            helm push "dist-charts/${chart}-${CHART_VER}.tgz" oci://ghcr.io/colabbio/charts
+          done

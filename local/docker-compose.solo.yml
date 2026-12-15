@@ -1,0 +1,144 @@
+# ColabBio — Unified Solo Bioinformatician Stack (No Kubernetes Required)
+# Specification: CB-SPEC-NODE-DEPLOY-069 & CB-PLAN-PACKAGING-RELEASE-070
+#
+# Quick start (core data plane + control plane + workstation):
+#   docker compose -f docker-compose.solo.yml up -d
+#
+# With local clinical data servers (optional profiles):
+#   docker compose -f docker-compose.solo.yml --profile minio --profile fhir --profile omero up -d
+#
+# With GPU inference / training:
+#   docker compose -f docker-compose.solo.yml --profile gpu up -d
+
+services:
+  medvfs:
+    image: ghcr.io/colabbio/medvfs:${CB_TAG:-v0.7.0}
+    container_name: cb-solo-medvfs
+    command:
+      - serve
+      - --fuse
+      - --port
+      - "8090"
+      - --mount-point
+      - /mnt/medvfs
+      - --cache-dir
+      - /var/cache/medvfs
+      - --config
+      - ${CB_VFS_CONFIG:-/etc/colabbio/vfs.yaml}
+    devices:
+      - /dev/fuse:/dev/fuse
+    cap_add:
+      - SYS_ADMIN
+    security_opt:
+      - apparmor:unconfined
+    ports:
+      - "${MEDVFS_PORT:-8090}:8090"
+    volumes:
+      - medvfs-mount:/mnt/medvfs:rshared
+      - medvfs-cache:/var/cache/medvfs
+      - ${CB_CONFIG_DIR:-./config}:/etc/colabbio:ro
+    environment:
+      COLABBIO_PROXIES_CONFIG: /etc/colabbio/proxies.yaml
+    restart: unless-stopped
+
+  cb-svc-ai:
+    image: ghcr.io/colabbio/cb-svc-ai:${CB_TAG:-v0.7.0}
+    container_name: cb-solo-svc-ai
+    ports:
+      - "${CB_API_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${CB_SPRING_PROFILE:-local}
+      COLABBIO_MEDVFS_URL: http://medvfs:8090
+      COLABBIO_PROXIES_CONFIG: /etc/colabbio/proxies.yaml
+    volumes:
+      - ${CB_CONFIG_DIR:-./config}:/etc/colabbio:ro
+      - medvfs-mount:/mnt/medvfs:ro
+    depends_on:
+      - medvfs
+    restart: unless-stopped
+
+  cb-workstation:
+    image: ghcr.io/colabbio/cb-workstation:${CB_TAG:-v0.7.0}
+    container_name: cb-solo-workstation
+    profiles: ["workstation", "default"]
+    ports:
+      - "${CB_UI_PORT:-3000}:80"
+    environment:
+      COLABBIO_API_URL: http://localhost:${CB_API_PORT:-8080}
+    depends_on:
+      - cb-svc-ai
+    restart: unless-stopped
+
+  cb-runner:
+    image: ghcr.io/colabbio/wsi-mil:${CB_TAG:-v0.7.0}
+    container_name: cb-solo-runner
+    profiles: ["nextflow", "runner"]
+    volumes:
+      - medvfs-mount:/mnt/medvfs:ro
+      - ${CB_WORKSPACE_DIR:-./workspace}:/workspace
+    environment:
+      COLABBIO_API_URL: http://cb-svc-ai:8080
+      COLABBIO_MEDVFS_MOUNT: /mnt/medvfs
+      COLABBIO_STUDY_TOKEN: ${COLABBIO_STUDY_TOKEN:-dev-token}
+    depends_on:
+      - medvfs
+      - cb-svc-ai
+
+  triton:
+    image: nvcr.io/nvidia/tritonserver:24.08-py3
+    container_name: cb-solo-triton
+    profiles: ["gpu"]
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    command: ["tritonserver", "--model-repository=/models", "--model-control-mode=explicit"]
+    volumes:
+      - ${CB_MODELS_DIR:-./models}:/models:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  minio:
+    image: minio/minio:latest
+    container_name: cb-solo-minio
+    profiles: ["minio"]
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes:
+      - minio-data:/data
+
+  hapi-fhir:
+    image: hapiproject/hapi:latest
+    container_name: cb-solo-fhir
+    profiles: ["fhir"]
+    ports:
+      - "8091:8080"
+
+  orthanc:
+    image: jodogne/orthanc-plugins:latest
+    container_name: cb-solo-orthanc
+    profiles: ["orthanc"]
+    ports:
+      - "8042:8042"
+      - "4242:4242"
+
+  omero-web:
+    image: openmicroscopy/omero-web-standalone:latest
+    container_name: cb-solo-omero-web
+    profiles: ["omero"]
+    ports:
+      - "4080:4080"
+
+volumes:
+  medvfs-mount:
+  medvfs-cache:
+  minio-data:

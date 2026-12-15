@@ -19,8 +19,8 @@ clinicalProtocols:
 medvfs:
   enabled: true
   image:
-    repository: colabbio/medvfs
-    tag: latest
+    repository: ghcr.io/colabbio/medvfs
+    tag: v0.7.0
     pullPolicy: IfNotPresent
   port: 8090
   mountPath: /mnt/medvfs
@@ -31,16 +31,16 @@ medvfs:
 
 controlPlane:
   image:
-    repository: colabbio/cb-svc-ai
-    tag: latest
+    repository: ghcr.io/colabbio/cb-svc-ai
+    tag: v0.7.0
     pullPolicy: IfNotPresent
   port: 8080
 
 fhirProxy:
   enabled: true
   image:
-    repository: colabbio/cb-svc-fhir-proxy
-    tag: latest
+    repository: ghcr.io/colabbio/cb-svc-fhir-proxy
+    tag: v0.7.0
     pullPolicy: IfNotPresent
   port: 8088
   upstreamUrl: "https://sap-ish.lafe.san.gva.es/fhir/r4"
@@ -81,8 +81,8 @@ llmRuntime:
 trickleDownDaemon:
   enabled: true
   image:
-    repository: colabbio/cb-federated-trickle
-    tag: "0.3.0"
+    repository: ghcr.io/colabbio/cb-federated-trickle
+    tag: v0.7.0
     pullPolicy: IfNotPresent
   upstreamFeedUrl: "https://registry.colabbio.com/api/v1/models/production"
   localMlflowUrl: "http://colabbio-mlflow:5000"
@@ -94,12 +94,12 @@ federatedTrainingJob:
   runtimeClassName: gvisor
   aggregatorUrl: "https://fl-hub.colabbio.com:443"
   sidecarImage:
-    repository: colabbio/cb-federated-trickle
-    tag: "0.3.0"
+    repository: ghcr.io/colabbio/cb-federated-trickle
+    tag: v0.7.0
     pullPolicy: IfNotPresent
   trainerImage:
     repository: ghcr.io/colabbio/wsi-mil
-    tag: latest
+    tag: v0.7.0
     pullPolicy: IfNotPresent
   tenantCommand: "python3 /app/train_epoch.py"
   dpSigma: "0.01"
