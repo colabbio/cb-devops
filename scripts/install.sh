@@ -16,7 +16,10 @@ MODE="cli"
 START_SOLO="false"
 VM_FORMAT=""
 BASE_URL="${COLABBIO_DIST_URL:-https://github.com/colabbio}"
+CLI_GCS_URL="${COLABBIO_CLI_GCS_URL:-https://storage.googleapis.com/colabbio-releases-public/cli}"
 VM_BASE_URL="${COLABBIO_VM_BASE_URL:-https://storage.googleapis.com/colabbio-releases-public/vm}"
+TMPDIR_CLEANUP=""
+trap '[[ -n "${TMPDIR_CLEANUP:-}" ]] && rm -rf "$TMPDIR_CLEANUP"' EXIT
 
 usage() {
   cat <<'EOF'
@@ -91,12 +94,8 @@ install_binary() {
 }
 
 install_java_cli() {
-  local repo="$1" tmpdir="$2" base_dl
-  if [[ "$VERSION" == "latest" ]]; then
-    base_dl="${BASE_URL}/${repo}/releases/latest/download"
-  else
-    base_dl="${BASE_URL}/${repo}/releases/download/${VERSION}"
-  fi
+  local tmpdir="$1" base_dl
+  base_dl="${CLI_GCS_URL}/${VERSION}"
   echo "[colabbio] Downloading cb-node + cb-svc-cli.jar (${VERSION})..."
   if download_file "${base_dl}/cb-svc-cli.jar" "${tmpdir}/cb-svc-cli.jar" && \
      download_file "${base_dl}/cb-node" "${tmpdir}/cb-node"; then
@@ -118,10 +117,10 @@ main() {
   local platform tmpdir
   platform="$(detect_platform)"
   tmpdir="$(mktemp -d)"
-  trap 'rm -rf "$tmpdir"' EXIT
+  TMPDIR_CLEANUP="$tmpdir"
 
   if [[ "$MODE" == "solo" ]]; then
-    local compose_url="https://raw.githubusercontent.com/colabbio/cb-devops/main/local/docker-compose.solo.yml"
+    local compose_url="${COLABBIO_SOLO_COMPOSE_URL:-https://get.colabbio.org/docker-compose.solo.yml}"
     echo "[colabbio] Fetching docker-compose.solo.yml..."
     download_file "$compose_url" "docker-compose.solo.yml"
     echo "[colabbio] Saved ./docker-compose.solo.yml"
@@ -153,7 +152,7 @@ main() {
   fi
 
   install_binary "cb-vfs" "medvfs" "$platform" "$tmpdir"
-  install_java_cli "cb-svc-parent" "$tmpdir"
+  install_java_cli "$tmpdir"
   echo "[colabbio] Done. Next: cb-node init --profile solo (or --profile hospital)"
 }
 
