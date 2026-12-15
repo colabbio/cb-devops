@@ -45,5 +45,7 @@ jobs:
           for chart in cb-node rwe-stack; do
             helm lint "cluster/charts/$chart"
             helm package "cluster/charts/$chart" --version "$CHART_VER" -d dist-charts
-            helm push "dist-charts/${chart}-${CHART_VER}.tgz" oci://ghcr.io/colabbio/charts
+          done
+          for tgz in dist-charts/*.tgz; do
+            helm push "$tgz" oci://ghcr.io/colabbio/charts
           done
