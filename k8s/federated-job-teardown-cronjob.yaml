@@ -1,0 +1,32 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: colabbio-federated-job-teardown-reaper
+  namespace: colabbio-edge
+  labels:
+    app.kubernetes.io/part-of: colabbio-federation
+    colabbio.org/spec: CB-SPEC-FEDERATED-ASYNC-JOBS-QUOTAS-080
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: teardown-reaper
+              image: ghcr.io/colabbio/cb-node-reaper:latest
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  echo "[reaper] Checking expired federated job scratch directories..."
+                  find /var/colabbio/studies -mindepth 3 -maxdepth 3 -type d -path "*/jobs/*" -mmin +240 -exec rm -rf {} +
+              volumeMounts:
+                - name: local-scratch
+                  mountPath: /var/colabbio/studies
+          volumes:
+            - name: local-scratch
+              hostPath:
+                path: /var/colabbio/studies
+                type: DirectoryOrCreate
