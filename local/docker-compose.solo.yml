@@ -53,6 +53,9 @@ services:
       COLABBIO_PROXIES_CONFIG: /etc/colabbio/proxies.yaml
       COLABBIO_LLM_BASE_URL: ${COLABBIO_LLM_BASE_URL:-http://ollama:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-medgemma2:e4b}
+      COLABBIO_DEFAULT_EMBEDDER: ${COLABBIO_DEFAULT_EMBEDDER:-embeddinggemma-bio}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
     volumes:
       - ${CB_CONFIG_DIR:-./config}:/etc/colabbio:ro
       - medvfs-mount:/mnt/medvfs:ro
@@ -153,8 +156,41 @@ services:
       - ollama-data:/root/.ollama
     restart: unless-stopped
 
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: cb-solo-postgres
+    profiles: ["persistence", "default"]
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-colabbio_dev}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d colabbio_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: cb-solo-redis
+    profiles: ["persistence", "default"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
 volumes:
   medvfs-mount:
   medvfs-cache:
   minio-data:
   ollama-data:
+  postgres-data:

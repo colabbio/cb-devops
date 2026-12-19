@@ -61,7 +61,7 @@ services:
   # CORE: ColabBio Core DB (Users, Orgs, AI Jobs)
   # ────────────────────────────────────────────────────────────────────────────
   colabbio-postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: colabbio-postgres
     ports:
       - "5432:5432"
@@ -73,6 +73,19 @@ services:
       - colabbio-pg-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d colabbio_dev"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - colabbio-net
+
+  colabbio-redis:
+    image: redis:7-alpine
+    container_name: colabbio-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 5s
       retries: 5
