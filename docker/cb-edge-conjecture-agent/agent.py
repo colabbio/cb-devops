@@ -69,7 +69,9 @@ def evaluate_conjecture(spec: dict[str, Any], data_dir: Path | None = None, hosp
     root = data_dir or MEDVFS_DATA_DIR
     site = hospital_id or HOSPITAL_ID
     min_k = max(MIN_COHORT_K, int(spec.get("minCohortK", MIN_COHORT_K)))
-    target_pathway = str(spec.get("targetPathway", "DNA_REPAIR_HRD"))
+    if "targetPathway" not in spec or not str(spec.get("targetPathway", "")).strip():
+        raise ValueError("Missing required field: targetPathway")
+    target_pathway = str(spec["targetPathway"])
     endpoint = str(spec.get("clinicalEndpoint", "treatment_response"))
     treatment_filter = spec.get("treatmentFilter")
     min_effect = float(spec.get("minEffectSize", 0.15))
