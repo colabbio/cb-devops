@@ -1,0 +1,30 @@
+# MedVFS read-only mount configuration for simulated Hospital B (cb-hospital-b)
+# CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074 (Batch 0)
+version: "1"
+metadata:
+  name: conjecture-pilot-hospital-b-vfs
+storage:
+  type: pvc
+  pvc_name: medvfs-hospital-b-pvc
+  output_dir: /data/output
+mount:
+  path: /mnt/medvfs
+  readonly: true
+serve:
+  port: 8090
+sources:
+  - id: tcga-prad-embeddings-b
+    type: genomics
+    genomics:
+      provider: local
+      uri: file:///data/pilot/hospital-b/embeddings.json
+    materialize:
+      strategy: symlink
+      output: embeddings.json
+  - id: tcga-prad-omop-b
+    type: omop
+    upstream_ref: "proxy://omop-b"
+    query: "SELECT person_id, condition_concept_id, drug_concept_id FROM cohort_prad_hospital_b"
+    materialize:
+      strategy: batch_csv
+      output: clinical_omop.csv
