@@ -1,0 +1,427 @@
+# CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074 (Batch 0)
+# Three-tier local Kubernetes topology:
+#   - cb-central:    Director Agent, Coordinator, PostgreSQL (pgvector), Redis, Literature MCP
+#   - cb-hospital-a: Isolated Tier-1 Edge Agent (TSS subset A, read-only MedVFS PVC)
+#   - cb-hospital-b: Isolated Tier-1 Edge Agent (TSS subset B, read-only MedVFS PVC)
+#
+# Strict NetworkPolicies enforce:
+#   1. Zero direct traffic between cb-hospital-a and cb-hospital-b.
+#   2. Zero raw data egress from edge namespaces; only cb-central may call edge port 8090.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cb-central
+  labels:
+    app.kubernetes.io/part-of: colabbio-conjecture-pilot
+    colabbio.io/tier: tier-3-central
+    colabbio.io/pilot-id: CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cb-hospital-a
+  labels:
+    app.kubernetes.io/part-of: colabbio-conjecture-pilot
+    colabbio.io/tier: tier-1-edge
+    colabbio.io/hospital-id: hospital-a
+    colabbio.io/pilot-id: CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cb-hospital-b
+  labels:
+    app.kubernetes.io/part-of: colabbio-conjecture-pilot
+    colabbio.io/tier: tier-1-edge
+    colabbio.io/hospital-id: hospital-b
+    colabbio.io/pilot-id: CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074
+---
+# --- NetworkPolicies: Hospital A Isolation ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hospital-a-deny-all
+  namespace: cb-hospital-a
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hospital-a-allow-central-only
+  namespace: cb-hospital-a
+spec:
+  podSelector:
+    matchLabels:
+      app: cb-edge-conjecture-agent
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              colabbio.io/tier: tier-3-central
+      ports:
+        - protocol: TCP
+          port: 8090
+  egress:
+    # Allow DNS resolution only; block all cross-hospital and external raw egress
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Allow local in-namespace calls (e.g., local MedVFS / OMOP sidecar)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              colabbio.io/hospital-id: hospital-a
+---
+# --- NetworkPolicies: Hospital B Isolation ---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hospital-b-deny-all
+  namespace: cb-hospital-b
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hospital-b-allow-central-only
+  namespace: cb-hospital-b
+spec:
+  podSelector:
+    matchLabels:
+      app: cb-edge-conjecture-agent
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              colabbio.io/tier: tier-3-central
+      ports:
+        - protocol: TCP
+          port: 8090
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              colabbio.io/hospital-id: hospital-b
+---
+# --- Central Persistence: PostgreSQL (pgvector) ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pilot-postgres-pvc
+  namespace: cb-central
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pilot-postgres
+  namespace: cb-central
+  labels:
+    app: pilot-postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pilot-postgres
+  template:
+    metadata:
+      labels:
+        app: pilot-postgres
+    spec:
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: colabbio_pilot
+            - name: POSTGRES_USER
+              value: colabbio
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: pilot-db-secret
+                  key: password
+                  optional: true
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: pilot-postgres-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pilot-postgres
+  namespace: cb-central
+spec:
+  selector:
+    app: pilot-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+# --- Central Cache / Session State: Redis ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pilot-redis
+  namespace: cb-central
+  labels:
+    app: pilot-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pilot-redis
+  template:
+    metadata:
+      labels:
+        app: pilot-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          ports:
+            - containerPort: 6379
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pilot-redis
+  namespace: cb-central
+spec:
+  selector:
+    app: pilot-redis
+  ports:
+    - port: 6379
+      targetPort: 6379
+---
+# --- Central Literature MCP Server ---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-literature
+  namespace: cb-central
+  labels:
+    app: mcp-literature
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-literature
+  template:
+    metadata:
+      labels:
+        app: mcp-literature
+    spec:
+      containers:
+        - name: mcp-literature
+          image: ghcr.io/colabbio/mcp-literature:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8095
+          env:
+            - name: EGRESS_ENABLED
+              value: "false"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-literature
+  namespace: cb-central
+spec:
+  selector:
+    app: mcp-literature
+  ports:
+    - port: 8095
+      targetPort: 8095
+---
+# --- Hospital A Edge Agent (Tier 1) ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: medvfs-hospital-a-pvc
+  namespace: cb-hospital-a
+spec:
+  accessModes: ["ReadOnlyMany"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-edge-conjecture-agent
+  namespace: cb-hospital-a
+  labels:
+    app: cb-edge-conjecture-agent
+    colabbio.io/hospital-id: hospital-a
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-edge-conjecture-agent
+  template:
+    metadata:
+      labels:
+        app: cb-edge-conjecture-agent
+        colabbio.io/hospital-id: hospital-a
+    spec:
+      containers:
+        - name: edge-agent
+          image: ghcr.io/colabbio/cb-edge-conjecture-agent:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8090
+          env:
+            - name: HOSPITAL_ID
+              value: "hospital-a"
+            - name: MEDVFS_DATA_DIR
+              value: "/mnt/medvfs"
+            - name: MIN_COHORT_K
+              value: "5"
+          volumeMounts:
+            - name: medvfs-data
+              mountPath: /mnt/medvfs
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+      volumes:
+        - name: medvfs-data
+          persistentVolumeClaim:
+            claimName: medvfs-hospital-a-pvc
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-edge-conjecture-agent
+  namespace: cb-hospital-a
+spec:
+  selector:
+    app: cb-edge-conjecture-agent
+  ports:
+    - port: 8090
+      targetPort: 8090
+---
+# --- Hospital B Edge Agent (Tier 1) ---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: medvfs-hospital-b-pvc
+  namespace: cb-hospital-b
+spec:
+  accessModes: ["ReadOnlyMany"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-edge-conjecture-agent
+  namespace: cb-hospital-b
+  labels:
+    app: cb-edge-conjecture-agent
+    colabbio.io/hospital-id: hospital-b
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-edge-conjecture-agent
+  template:
+    metadata:
+      labels:
+        app: cb-edge-conjecture-agent
+        colabbio.io/hospital-id: hospital-b
+    spec:
+      containers:
+        - name: edge-agent
+          image: ghcr.io/colabbio/cb-edge-conjecture-agent:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8090
+          env:
+            - name: HOSPITAL_ID
+              value: "hospital-b"
+            - name: MEDVFS_DATA_DIR
+              value: "/mnt/medvfs"
+            - name: MIN_COHORT_K
+              value: "5"
+          volumeMounts:
+            - name: medvfs-data
+              mountPath: /mnt/medvfs
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+      volumes:
+        - name: medvfs-data
+          persistentVolumeClaim:
+            claimName: medvfs-hospital-b-pvc
+            readOnly: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-edge-conjecture-agent
+  namespace: cb-hospital-b
+spec:
+  selector:
+    app: cb-edge-conjecture-agent
+  ports:
+    - port: 8090
+      targetPort: 8090

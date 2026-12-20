@@ -29,6 +29,17 @@ spec:
               value: {{ .Values.node.tenantId | quote }}
             - name: COLABBIO_COHORT_GRANT_ID
               value: {{ .Values.node.cohortGrantId | quote }}
+            {{- if .Values.llmRuntime.enabled }}
+            - name: COLABBIO_CONJECTURE_LLM_PROVIDER
+              value: "medgemma"
+            - name: COLABBIO_CONJECTURE_LLM_ENDPOINT
+              value: "http://{{ .Release.Name }}-llm-edge:{{ .Values.llmRuntime.port | default 8008 }}/v1/chat/completions"
+            - name: COLABBIO_CONJECTURE_LLM_MODEL
+              value: {{ .Values.llmRuntime.modelId | default "google/medgemma-2-e4b-it" | quote }}
+            {{- else }}
+            - name: COLABBIO_CONJECTURE_LLM_PROVIDER
+              value: "none"
+            {{- end }}
         {{- if .Values.medvfs.enabled }}
         - name: medvfs-agent
           image: "{{ .Values.medvfs.image.repository }}:{{ .Values.medvfs.image.tag }}"

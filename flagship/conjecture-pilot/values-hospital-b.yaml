@@ -1,0 +1,44 @@
+# Standard ColabBio cb-node profile: Tier 1 Hospital B Edge Node (cb-hospital-b)
+# CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074
+# Enables MedVFS + Triton predictive models + local OMOP; disables heavy LLM runtime.
+node:
+  tenantId: hospital-b
+  region: local
+  zeroEgress: true
+  cohortGrantId: GRANT-PILOT-074-HOSP-B
+
+clinicalProtocols:
+  fhir:
+    mode: proxy
+  dicom:
+    mode: hybrid-staging
+  omero:
+    mode: proxy
+  omop:
+    mode: local
+
+medvfs:
+  enabled: true
+  port: 8090
+  mountPath: /mnt/medvfs
+  cacheMaxGb: 10
+  daemonsetCsi:
+    enabled: false
+
+fhirProxy:
+  enabled: true
+  upstreamUrl: "http://fhir-hospital-b.cb-hospital-b.svc.cluster.local:8080/fhir"
+  anonymizePhi: true
+
+tritonServer:
+  enabled: true
+  modelControlMode: explicit
+
+zotRegistry:
+  enabled: false
+
+trickleDownDaemon:
+  enabled: true
+
+llmRuntime:
+  enabled: false

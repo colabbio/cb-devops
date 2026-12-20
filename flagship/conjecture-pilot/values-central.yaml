@@ -1,0 +1,44 @@
+# Standard ColabBio cb-node profile: Tier 3 Central Director (cb-central)
+# CB-PLAN-MULTI-LEVEL-CONJECTURE-PILOT-074
+# Enables MedGemma 2 (configurable tier) and disables hospital-only edge proxies.
+node:
+  tenantId: cb-central
+  region: local
+  zeroEgress: true
+  cohortGrantId: GRANT-PILOT-074-CENTRAL
+
+clinicalProtocols:
+  fhir:
+    mode: proxy
+  dicom:
+    mode: proxy
+  omero:
+    mode: proxy
+  omop:
+    mode: proxy
+
+medvfs:
+  enabled: false
+
+fhirProxy:
+  enabled: false
+
+tritonServer:
+  enabled: false
+
+zotRegistry:
+  enabled: false
+
+trickleDownDaemon:
+  enabled: false
+
+llmRuntime:
+  enabled: true
+  # Switch tier by hardware:
+  #   tier1-cpu-offline | tier2-small-gpu-e4b | tier3a-mid-gpu-trident | tier3b-mid-gpu-moe-q4 | tier4-large-gpu-moe-bf16
+  tier: tier1-cpu-offline
+  port: 8008
+  modelId: "google/medgemma-2-e4b-it"
+  storageClassName: local-fast-storage
+  pvcSize: 20Gi
+  weightsMountPath: /models
