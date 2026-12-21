@@ -83,11 +83,19 @@ spec:
               value: {{ ternary "1" "0" (.Values.llmRuntime.vllmSleepModeEnabled | default true) | quote }}
             - name: HF_HUB_OFFLINE
               value: "1"
+            {{- if .Values.llmRuntime.vllmDisableFlashinferSampler }}
+            - name: VLLM_USE_FLASHINFER_SAMPLER
+              value: "0"
+            {{- end }}
           args:
             - "--host"
             - "0.0.0.0"
             - "--port"
             - "{{ $port }}"
+            {{- if .Values.llmRuntime.vllmAttentionBackend }}
+            - "--attention-backend"
+            - {{ .Values.llmRuntime.vllmAttentionBackend | quote }}
+            {{- end }}
             - "--served-model-name"
             - {{ .Values.llmRuntime.modelId | default "google/medgemma-2-e4b-it" | quote }}
             {{- if eq $tier "tier2-small-gpu-e4b" }}
