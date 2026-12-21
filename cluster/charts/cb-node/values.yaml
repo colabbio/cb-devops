@@ -4,6 +4,21 @@ node:
   region: eu-west
   zeroEgress: true
   cohortGrantId: GRANT-2026-LAFE-001
+  hostCapacity:
+    cpuCores: 8
+    ramGb: 32
+    localScratchGb: 100
+    gpuCount: 0
+    vramGb: 0
+    computeCapability: ""
+    gpuModels: []
+  capabilities:
+    - pgvector
+    - zero-egress
+    - zot-oci-1.1
+
+agents:
+  enabled: false
 
 # Layer-L1 per-protocol service mode (proxy | hybrid-staging | local)
 clinicalProtocols:
