@@ -69,10 +69,13 @@ tritonServer:
 # Tiers: tier1-cpu-offline | tier2-small-gpu-e4b | tier3a-mid-gpu-trident | tier3b-mid-gpu-moe-q4 | tier4-large-gpu-moe-bf16
 llmRuntime:
   enabled: true
+  autoSelect: true
   tier: tier3a-mid-gpu-trident
   port: 8008
   modelId: "google/medgemma-2-e4b-it"
   vllmSleepModeEnabled: true
+  vllmDisableFlashinferSampler: true
+  vllmAttentionBackend: "TRITON_ATTN"
   gpuTimeSlicingReplicas: 4
   storageClassName: local-fast-storage
   pvcSize: 40Gi
