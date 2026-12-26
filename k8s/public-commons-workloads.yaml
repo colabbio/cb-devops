@@ -252,3 +252,86 @@ spec:
     - name: redis
       port: 6379
       targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-public-commons
+  labels:
+    app: cb-svc-ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-ai
+  template:
+    metadata:
+      labels:
+        app: cb-svc-ai
+    spec:
+      containers:
+        - name: cb-svc-ai
+          image: localhost:32000/colabbio-cb-svc-ai:public-commons-v2
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: public-commons-runtime-policy
+          env:
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:h2:mem:publiccommons;DB_CLOSE_DELAY=-1;MODE=PostgreSQL"
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: "org.h2.Driver"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "sa"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: ""
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATA_REDIS_HOST
+              value: "colabbio-redis"
+            - name: SPRING_DATA_REDIS_PORT
+              value: "6379"
+            - name: SPRING_REDIS_HOST
+              value: "colabbio-redis"
+            - name: SPRING_REDIS_PORT
+              value: "6379"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_HEALTH_LIVENESSSTATE_ENABLED
+              value: "true"
+            - name: MANAGEMENT_HEALTH_READINESSSTATE_ENABLED
+              value: "true"
+            - name: MANAGEMENT_HEALTH_MAIL_ENABLED
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: cb-svc-ai
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
