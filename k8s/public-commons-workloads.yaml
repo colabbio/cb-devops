@@ -1,0 +1,337 @@
+# CB-PLAN-PUBLIC-COMMONS-NODE-092 (Rung 1 — Local microk8s Demo Workloads)
+# Deploys lightweight read-only showroom services into isolated namespace colabbio-public-commons.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cb-workstation-nginx-config
+  namespace: colabbio-public-commons
+data:
+  default.conf: |
+    server {
+      listen 80;
+      root /usr/share/nginx/html;
+      index index.html index.htm;
+
+      gzip on;
+      gzip_vary on;
+      gzip_comp_level 6;
+      gzip_min_length 1024;
+      gzip_proxied any;
+      gzip_types application/javascript text/javascript application/wasm application/json text/css text/plain image/svg+xml;
+
+      location = /index.html {
+        add_header Cache-Control "no-cache";
+      }
+
+      location = /flutter_service_worker.js {
+        add_header Cache-Control "no-cache";
+      }
+
+      location ~* \.(js|css|wasm|png|jpg|jpeg|svg|ico|woff2?|ttf|otf)$ {
+        add_header Cache-Control "public, max-age=86400";
+        try_files $uri =404;
+      }
+
+      location / {
+        try_files $uri $uri/ /index.html;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-workstation
+  namespace: colabbio-public-commons
+  labels:
+    app: cb-workstation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-workstation
+  template:
+    metadata:
+      labels:
+        app: cb-workstation
+    spec:
+      containers:
+        - name: cb-workstation
+          image: gcr.io/prevvy1/cb-path-viewer:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: cb-workstation-nginx-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-workstation
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: cb-workstation
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: public-commons-vfs-config
+  namespace: colabbio-public-commons
+data:
+  vfs.yaml: |
+    version: "1"
+    metadata:
+      name: prad-public-commons-vfs
+      namespace: colabbio-public-commons
+    storage:
+      type: hostpath
+      host_path: /tmp/medvfs-data
+      output_dir: /tmp/medvfs-output
+    setup:
+      parallelism: 2
+    mount:
+      path: /tmp/medvfs
+      readonly: true
+    serve:
+      port: 8090
+      fuse:
+        mount_point: /tmp/medvfs
+        cache_dir: /tmp/medvfs-cache
+        cache_max_gb: 5
+        block_size_mb: 4
+    sources:
+      - id: pathology_wsi
+        type: files
+        files:
+          storage: nfs
+          base_path: /tmp/medvfs-data/pathology
+          patterns:
+            - "*.svs"
+        materialize:
+          strategy: symlink
+          output: slides
+      - id: clinical_omop
+        type: files
+        files:
+          storage: nfs
+          base_path: /tmp/medvfs-data/clinical
+          patterns:
+            - "*.parquet"
+            - "*.csv"
+        materialize:
+          strategy: symlink
+          output: clinical
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: medvfs-server
+  namespace: colabbio-public-commons
+  labels:
+    app: medvfs-server
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: medvfs-server
+  template:
+    metadata:
+      labels:
+        app: medvfs-server
+    spec:
+      initContainers:
+        - name: init-medvfs-dirs
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /tmp/medvfs-data/pathology /tmp/medvfs-data/clinical /tmp/medvfs-output /tmp/medvfs-cache"]
+          volumeMounts:
+            - name: medvfs-data
+              mountPath: /tmp/medvfs-data
+      containers:
+        - name: medvfs-server
+          image: colabbio/medvfs:latest
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
+          ports:
+            - containerPort: 8090
+          envFrom:
+            - configMapRef:
+                name: public-commons-runtime-policy
+          volumeMounts:
+            - name: vfs-config
+              mountPath: /config
+              readOnly: true
+            - name: medvfs-data
+              mountPath: /tmp/medvfs-data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+      volumes:
+        - name: vfs-config
+          configMap:
+            name: public-commons-vfs-config
+        - name: medvfs-data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: medvfs-service
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: medvfs-server
+  ports:
+    - name: http
+      port: 8090
+      targetPort: 8090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colabbio-redis
+  namespace: colabbio-public-commons
+  labels:
+    app: colabbio-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: colabbio-redis
+  template:
+    metadata:
+      labels:
+        app: colabbio-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 6379
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: colabbio-redis
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: colabbio-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-public-commons
+  labels:
+    app: cb-svc-ai
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-ai
+  template:
+    metadata:
+      labels:
+        app: cb-svc-ai
+    spec:
+      containers:
+        - name: cb-svc-ai
+          image: localhost:32000/colabbio-cb-svc-ai:public-commons-v2
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: public-commons-runtime-policy
+          env:
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:h2:mem:publiccommons;DB_CLOSE_DELAY=-1;MODE=PostgreSQL"
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: "org.h2.Driver"
+            - name: SPRING_DATASOURCE_USERNAME
+              value: "sa"
+            - name: SPRING_DATASOURCE_PASSWORD
+              value: ""
+            - name: SPRING_JPA_HIBERNATE_DDL_AUTO
+              value: "update"
+            - name: SPRING_DATA_REDIS_HOST
+              value: "colabbio-redis"
+            - name: SPRING_DATA_REDIS_PORT
+              value: "6379"
+            - name: SPRING_REDIS_HOST
+              value: "colabbio-redis"
+            - name: SPRING_REDIS_PORT
+              value: "6379"
+            - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
+              value: "true"
+            - name: MANAGEMENT_HEALTH_LIVENESSSTATE_ENABLED
+              value: "true"
+            - name: MANAGEMENT_HEALTH_READINESSSTATE_ENABLED
+              value: "true"
+            - name: MANAGEMENT_HEALTH_MAIL_ENABLED
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: cb-svc-ai
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
