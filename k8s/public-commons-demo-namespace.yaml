@@ -1,0 +1,175 @@
+# CB-PLAN-PUBLIC-COMMONS-NODE-092 (Batch 1)
+# Isolated local Kubernetes namespace for external Public Commons demos at $0 cloud cost.
+# Enforces:
+#   1. Zero traffic to internal namespaces (colabbio-dev, colabbio-stage, colabbio-prod, cb-hospital-*).
+#   2. Zero egress to private RFC1918 / link-local LAN addresses; public TCP 443 + DNS only.
+#   3. DEV_SECURITY_BYPASS_ENABLED=false and SANDBOX_MODE=public-readonly.
+#   4. ResourceQuota + Ingress rate-limiting (limit-rps) + SSE streaming headers.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colabbio-public-commons
+  labels:
+    app.kubernetes.io/part-of: colabbio-public-commons
+    colabbio.io/env: public-sandbox
+    colabbio.io/plan-id: CB-PLAN-PUBLIC-COMMONS-NODE-092
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: public-commons-quota
+  namespace: colabbio-public-commons
+spec:
+  hard:
+    requests.cpu: "4"
+    limits.cpu: "8"
+    requests.memory: 8Gi
+    limits.memory: 16Gi
+    pods: "20"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: public-commons-limits
+  namespace: colabbio-public-commons
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 1Gi
+      defaultRequest:
+        cpu: 100m
+        memory: 256Mi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: public-commons-runtime-policy
+  namespace: colabbio-public-commons
+data:
+  DEV_SECURITY_BYPASS_ENABLED: "false"
+  SANDBOX_MODE: "public-readonly"
+  SANDBOX_ALLOW_CUSTOM_OCI: "false"
+  SANDBOX_MAX_LOOP_ITERATIONS: "2"
+  SANDBOX_MAX_STEPS: "6"
+  SANDBOX_MAX_TOOL_CALLS: "15"
+  SANDBOX_MAX_CALL_DEPTH: "2"
+  SANDBOX_AF3_LIVE_ENABLED: "false"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: public-commons-isolation
+  namespace: colabbio-public-commons
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+    - from:
+        - podSelector: {}
+  egress:
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # Allow in-namespace communication only
+    - to:
+        - podSelector: {}
+    # Allow outbound HTTPS solely to public internet (blocks RFC1918 / link-local LAN)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: public-commons-ingress
+  namespace: colabbio-public-commons
+  annotations:
+    nginx.ingress.kubernetes.io/limit-rps: "15"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: commons.colabbio.org
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: cb-svc-ai
+                port:
+                  number: 8082
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: cb-svc-ai
+                port:
+                  number: 8082
+          - path: /vfs
+            pathType: Prefix
+            backend:
+              service:
+                name: medvfs-service
+                port:
+                  number: 8090
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cb-workstation
+                port:
+                  number: 80
+---
+# Optional: Cloudflare Tunnel sidecar for zero-port-forwarding external HTTPS demos.
+# Create the secret first (never commit tokens):
+#   kubectl -n colabbio-public-commons create secret generic cloudflared-token --from-literal=token='<TUNNEL_TOKEN>'
+# Then uncomment and apply:
+# apiVersion: apps/v1
+# kind: Deployment
+# metadata:
+#   name: cloudflared-public-commons
+#   namespace: colabbio-public-commons
+# spec:
+#   replicas: 1
+#   selector:
+#     matchLabels:
+#       app: cloudflared-public-commons
+#   template:
+#     metadata:
+#       labels:
+#         app: cloudflared-public-commons
+#     spec:
+#       containers:
+#         - name: cloudflared
+#           image: cloudflare/cloudflared:latest
+#           args: ["tunnel", "--no-autoupdate", "run"]
+#           env:
+#             - name: TUNNEL_TOKEN
+#               valueFrom:
+#                 secretKeyRef:
+#                   name: cloudflared-token
+#                   key: token
