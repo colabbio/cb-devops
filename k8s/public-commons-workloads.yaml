@@ -98,29 +98,48 @@ metadata:
   namespace: colabbio-public-commons
 data:
   vfs.yaml: |
-    version: "1.0"
+    version: "1"
     metadata:
       name: prad-public-commons-vfs
-      description: "Public Commons read-only virtual dataset (IDR OMERO + NCI IDC DICOMweb)."
+      namespace: colabbio-public-commons
     storage:
-      type: emptydir
-      local_path: "/tmp/medvfs-cache"
+      type: hostpath
+      host_path: /tmp/medvfs-data
+      output_dir: /tmp/medvfs-output
+    setup:
+      parallelism: 2
     mount:
-      path: "/tmp/medvfs"
+      path: /tmp/medvfs
       readonly: true
+    serve:
+      port: 8090
+      fuse:
+        mount_point: /tmp/medvfs
+        cache_dir: /tmp/medvfs-cache
+        cache_max_gb: 5
+        block_size_mb: 4
     sources:
       - id: pathology_wsi
-        type: omero
-        endpoint: "https://idr.openmicroscopy.org"
+        type: files
+        files:
+          storage: nfs
+          base_path: /tmp/medvfs-data/pathology
+          patterns:
+            - "*.svs"
         materialize:
-          output: "pathology/idr_wsi"
-          format: "csv"
-      - id: radiology_and_dicom_wsi
-        type: dicom
-        endpoint: "https://proxy.imaging.datacommons.cancer.gov/current/viewer-only-no-downloads-see-tinyurl-dot-com-slash-3j3d9jyp/dicomWeb"
+          strategy: symlink
+          output: slides
+      - id: clinical_omop
+        type: files
+        files:
+          storage: nfs
+          base_path: /tmp/medvfs-data/clinical
+          patterns:
+            - "*.parquet"
+            - "*.csv"
         materialize:
-          output: "radiology/idc_dicom"
-          format: "dicom_dir"
+          strategy: symlink
+          output: clinical
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -139,10 +158,19 @@ spec:
       labels:
         app: medvfs-server
     spec:
+      initContainers:
+        - name: init-medvfs-dirs
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /tmp/medvfs-data/pathology /tmp/medvfs-data/clinical /tmp/medvfs-output /tmp/medvfs-cache"]
+          volumeMounts:
+            - name: medvfs-data
+              mountPath: /tmp/medvfs-data
       containers:
         - name: medvfs-server
           image: colabbio/medvfs:latest
           imagePullPolicy: IfNotPresent
+          securityContext:
+            privileged: true
           ports:
             - containerPort: 8090
           envFrom:
@@ -152,6 +180,8 @@ spec:
             - name: vfs-config
               mountPath: /config
               readOnly: true
+            - name: medvfs-data
+              mountPath: /tmp/medvfs-data
           resources:
             requests:
               cpu: 100m
@@ -163,6 +193,8 @@ spec:
         - name: vfs-config
           configMap:
             name: public-commons-vfs-config
+        - name: medvfs-data
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
