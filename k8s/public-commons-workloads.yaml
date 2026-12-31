@@ -26,11 +26,15 @@ data:
       gzip_types application/javascript text/javascript application/wasm application/json text/css text/plain image/svg+xml;
 
       location = /index.html {
-        add_header Cache-Control "no-cache";
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
       }
 
       location = /flutter_service_worker.js {
-        add_header Cache-Control "no-cache";
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+      }
+
+      location ~* ^/(manifest\.json|version\.json|config\.json)$ {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
       }
 
       location ~* \.(js|css|wasm|png|jpg|jpeg|svg|ico|woff2?|ttf|otf)$ {
@@ -41,6 +45,19 @@ data:
       location / {
         try_files $uri $uri/ /index.html;
       }
+    }
+  config.json: |
+    {
+      "appProfile": "public-commons",
+      "browserTitle": "ColabBio Public Commons — Open Science Showroom",
+      "shellTitle": "ColabBio Public Commons",
+      "brandHeading": "ColabBio Public Commons",
+      "subtitle": "0-Install Open-Science Multi-Scale Showroom · Live MedVFS Public Upstreams (NCI IDC, IDR, OMOP & FHIR)",
+      "securityBadge": "Public Read-Only Sandbox · Zero-PHI Egress Guardrails Active",
+      "allowedRoles": "ROLE_RESEARCHER",
+      "defaultRoute": "/showroom",
+      "defaultPersona": "bioinformatician",
+      "demoMode": true
     }
 ---
 apiVersion: apps/v1
@@ -62,14 +79,18 @@ spec:
     spec:
       containers:
         - name: cb-workstation
-          image: gcr.io/prevvy1/cb-path-viewer:latest
-          imagePullPolicy: IfNotPresent
+          image: localhost:32000/colabbio-workstation:research-v1
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
           volumeMounts:
             - name: nginx-config
               mountPath: /etc/nginx/conf.d/default.conf
               subPath: default.conf
+              readOnly: true
+            - name: nginx-config
+              mountPath: /usr/share/nginx/html/config.json
+              subPath: config.json
               readOnly: true
           resources:
             requests:
