@@ -167,7 +167,7 @@ metadata:
 data:
   config.json: |
     {
-      "distSpecVersion": "1.1.0",
+      "distSpecVersion": "1.1.1",
       "storage": {
         "rootDirectory": "/var/lib/registry",
         "gc": true
@@ -178,6 +178,14 @@ data:
       },
       "log": {
         "level": "info"
+      },
+      "extensions": {
+        "search": {
+          "enable": true
+        },
+        "ui": {
+          "enable": true
+        }
       }
     }
 ---
@@ -280,11 +288,15 @@ data:
       gzip_types application/javascript text/javascript application/wasm application/json text/css text/plain image/svg+xml;
 
       location = /index.html {
-        add_header Cache-Control "no-cache";
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
       }
 
       location = /flutter_service_worker.js {
-        add_header Cache-Control "no-cache";
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
+      }
+
+      location ~* ^/(manifest\.json|version\.json|config\.json)$ {
+        add_header Cache-Control "no-cache, no-store, must-revalidate";
       }
 
       location ~* \.(js|css|wasm|png|jpg|jpeg|svg|ico|woff2?|ttf|otf)$ {
@@ -295,6 +307,21 @@ data:
       location / {
         try_files $uri $uri/ /index.html;
       }
+    }
+  config.json: |
+    {
+      "appProfile": "central-hub",
+      "browserTitle": "ColabBio Central Hub — Federated Network & Governance",
+      "shellTitle": "ColabBio Central Hub",
+      "brandHeading": "ColabBio Central Hub",
+      "subtitle": "Zero-PHI Federated Control Plane, DPO Grant Broker & OCI Study Registry",
+      "securityBadge": "Zero-PHI Control Plane · Tailnet & OIDC Perimeter Active",
+      "allowedRoles": "ROLE_DPO,ROLE_TENANT_ADMIN,ROLE_STUDY_MANAGER,ROLE_MLOPS_ENGINEER",
+      "defaultRoute": "/governance",
+      "initialHeroSlide": "federated_hub",
+      "defaultPersona": "dpo",
+      "demoMode": false,
+      "ociRegistryUrl": "https://registry.colabbio.org"
     }
 ---
 apiVersion: apps/v1
@@ -316,14 +343,18 @@ spec:
     spec:
       containers:
         - name: cb-workstation
-          image: gcr.io/prevvy1/cb-path-viewer:latest
-          imagePullPolicy: IfNotPresent
+          image: localhost:32000/colabbio-workstation:hospital-v1
+          imagePullPolicy: Always
           ports:
             - containerPort: 80
           volumeMounts:
             - name: nginx-config
               mountPath: /etc/nginx/conf.d/default.conf
               subPath: default.conf
+              readOnly: true
+            - name: nginx-config
+              mountPath: /usr/share/nginx/html/config.json
+              subPath: config.json
               readOnly: true
           resources:
             requests:
