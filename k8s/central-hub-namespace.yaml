@@ -1,0 +1,215 @@
+# CB-PLAN-PUBLIC-UPSTREAMS-AND-MICROK8S-HUB-093 (Track B — Formal MicroK8s Central Hub)
+# Isolated Zero-PHI Federated Control Plane namespace (colabbio-hub) on MicroK8s.
+# Enforces:
+#   1. Zero-PHI data plane (no MedVFS FUSE/CSI, no hospital HIS/PACS Hop-2 secrets).
+#   2. Strict NetworkPolicy blocking lateral movement to colabbio-dev / colabbio-public-commons
+#      and blocking private RFC1918 LAN egress, while permitting inbound mTLS/Tailscale/Ingress
+#      registrations & heartbeats from federated edge cb-node clusters.
+#   3. DEV_SECURITY_BYPASS_ENABLED=false, SPRING_PROFILES_ACTIVE=hub, COLABBIO_NODE_TIER=HUB_N3.
+#   4. Dedicated ResourceQuota + Ingress rate-limiting for hub.colabbio.org and registry.colabbio.org.
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: colabbio-hub
+  labels:
+    app.kubernetes.io/part-of: colabbio-central-hub
+    colabbio.io/env: central-hub
+    colabbio.io/tier: HUB_N3
+    colabbio.io/plan-id: CB-PLAN-PUBLIC-UPSTREAMS-AND-MICROK8S-HUB-093
+---
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: central-hub-quota
+  namespace: colabbio-hub
+spec:
+  hard:
+    requests.cpu: "3"
+    limits.cpu: "6"
+    requests.memory: 4Gi
+    limits.memory: 8Gi
+    pods: "16"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: central-hub-limits
+  namespace: colabbio-hub
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 1Gi
+      defaultRequest:
+        cpu: 100m
+        memory: 256Mi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: central-hub-runtime-policy
+  namespace: colabbio-hub
+data:
+  SPRING_PROFILES_ACTIVE: "hub"
+  DEV_SECURITY_BYPASS_ENABLED: "false"
+  COLABBIO_NODE_ID: "hub-colabbio-central"
+  COLABBIO_NODE_TIER: "HUB_N3"
+  COLABBIO_HUB_SEED_DEMO_NODES: "false"
+  COLABBIO_HUB_HEARTBEAT_TTL_SECONDS: "90"
+  COLABBIO_OCI_REGISTRY_URL: "http://colabbio-zot:5000"
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: central-hub-isolation
+  namespace: colabbio-hub
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow external HTTPS via MicroK8s NGINX Ingress and Tailscale mesh operator
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values: ["ingress-nginx", "ingress", "tailscale"]
+    # Allow outbound-initiated registrations, heartbeats, and DP deltas from local federated edge namespaces
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              colabbio.io/federated-edge: "true"
+    # Allow intra-namespace communication (cb-svc-ai <-> postgres / redis / zot / workstation)
+    - from:
+        - podSelector: {}
+  egress:
+    # Allow DNS resolution
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # Allow intra-namespace traffic
+    - to:
+        - podSelector: {}
+    # Allow governed fan-out / grant dispatch to explicitly labeled federated edge namespaces
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              colabbio.io/federated-edge: "true"
+    # Allow Tailscale mesh relay namespace
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+    # Allow public HTTPS (blocks private RFC1918 / link-local LAN movement)
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - { protocol: TCP, port: 443 }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: central-hub-ui-ingress
+  namespace: colabbio-hub
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-clouddns-prod
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/limit-rps: "25"
+    nginx.ingress.kubernetes.io/proxy-buffering: "on"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - hub.colabbio.org
+      secretName: central-hub-tls
+  rules:
+    - host: hub.colabbio.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cb-workstation
+                port:
+                  number: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: central-hub-api-ingress
+  namespace: colabbio-hub
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/limit-rps: "25"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - hub.colabbio.org
+      secretName: central-hub-tls
+  rules:
+    - host: hub.colabbio.org
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: cb-svc-ai
+                port:
+                  number: 8080
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: cb-svc-ai
+                port:
+                  number: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: central-hub-oci-registry-ingress
+  namespace: colabbio-hub
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-clouddns-prod
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/limit-rps: "30"
+    nginx.ingress.kubernetes.io/proxy-body-size: "500m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - registry.colabbio.org
+      secretName: central-hub-registry-tls
+  rules:
+    - host: registry.colabbio.org
+      http:
+        paths:
+          - path: /v2
+            pathType: Prefix
+            backend:
+              service:
+                name: colabbio-zot
+                port:
+                  number: 5000

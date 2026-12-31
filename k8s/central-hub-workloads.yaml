@@ -1,0 +1,432 @@
+# CB-PLAN-PUBLIC-UPSTREAMS-AND-MICROK8S-HUB-093 (Track B — MicroK8s Central Hub Workloads)
+# Stateful Zero-PHI Control Plane services in namespace colabbio-hub:
+#   - colabbio-hub-postgres (PostgreSQL 16 + pgvector, durable node registry, DPO grants, DP provenance)
+#   - colabbio-hub-redis    (Redis 7, SSE async federated job streams & rate limits)
+#   - colabbio-zot          (OCI 1.1 registry for cosign-signed study.yaml, vfs.yaml & FedAvg checkpoints)
+#   - cb-svc-ai             (HUB_N3 federated coordinator & grant/aggregation API)
+#   - cb-workstation        (Coordinator / Promoter / DPO Console A2UI)
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: colabbio-hub-db-secret
+  namespace: colabbio-hub
+type: Opaque
+stringData:
+  POSTGRES_DB: "colabbio_hub"
+  POSTGRES_USER: "colabbio_hub"
+  POSTGRES_PASSWORD: "colabbio_hub_local_k8s_change_in_prod"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: colabbio-hub-postgres-pvc
+  namespace: colabbio-hub
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colabbio-hub-postgres
+  namespace: colabbio-hub
+  labels:
+    app: colabbio-hub-postgres
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: colabbio-hub-postgres
+  template:
+    metadata:
+      labels:
+        app: colabbio-hub-postgres
+    spec:
+      securityContext:
+        fsGroup: 999
+        appArmorProfile:
+          type: Unconfined
+      initContainers:
+        - name: init-pgdata-perms
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /var/lib/postgresql/data/pgdata && chown -R 999:999 /var/lib/postgresql/data && chmod 0700 /var/lib/postgresql/data/pgdata"]
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+          ports:
+            - containerPort: 5432
+          envFrom:
+            - secretRef:
+                name: colabbio-hub-db-secret
+          env:
+            - name: PGDATA
+              value: "/var/lib/postgresql/data/pgdata"
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "pg_isready -h 127.0.0.1 -p 5432 -U colabbio_hub -d colabbio_hub"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 150m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+      volumes:
+        - name: pgdata
+          persistentVolumeClaim:
+            claimName: colabbio-hub-postgres-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: colabbio-hub-postgres
+  namespace: colabbio-hub
+spec:
+  selector:
+    app: colabbio-hub-postgres
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colabbio-hub-redis
+  namespace: colabbio-hub
+  labels:
+    app: colabbio-hub-redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: colabbio-hub-redis
+  template:
+    metadata:
+      labels:
+        app: colabbio-hub-redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:7-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: colabbio-hub-redis
+  namespace: colabbio-hub
+spec:
+  selector:
+    app: colabbio-hub-redis
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
+---
+# OCI 1.1 Signed Study, VFS & Federated Checkpoint Registry (Zot)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: colabbio-zot-config
+  namespace: colabbio-hub
+data:
+  config.json: |
+    {
+      "distSpecVersion": "1.1.0",
+      "storage": {
+        "rootDirectory": "/var/lib/registry",
+        "gc": true
+      },
+      "http": {
+        "address": "0.0.0.0",
+        "port": "5000"
+      },
+      "log": {
+        "level": "info"
+      }
+    }
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: colabbio-zot-pvc
+  namespace: colabbio-hub
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: colabbio-zot
+  namespace: colabbio-hub
+  labels:
+    app: colabbio-zot
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: colabbio-zot
+  template:
+    metadata:
+      labels:
+        app: colabbio-zot
+    spec:
+      containers:
+        - name: zot
+          image: ghcr.io/project-zot/zot-linux-amd64:latest
+          imagePullPolicy: IfNotPresent
+          args: ["serve", "/etc/zot/config.json"]
+          ports:
+            - containerPort: 5000
+          volumeMounts:
+            - name: zot-config
+              mountPath: /etc/zot/config.json
+              subPath: config.json
+              readOnly: true
+            - name: zot-storage
+              mountPath: /var/lib/registry
+          readinessProbe:
+            httpGet:
+              path: /v2/
+              port: 5000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: zot-config
+          configMap:
+            name: colabbio-zot-config
+        - name: zot-storage
+          persistentVolumeClaim:
+            claimName: colabbio-zot-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: colabbio-zot
+  namespace: colabbio-hub
+spec:
+  selector:
+    app: colabbio-zot
+  ports:
+    - name: oci
+      port: 5000
+      targetPort: 5000
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cb-workstation-hub-nginx-config
+  namespace: colabbio-hub
+data:
+  default.conf: |
+    server {
+      listen 80;
+      root /usr/share/nginx/html;
+      index index.html index.htm;
+
+      gzip on;
+      gzip_vary on;
+      gzip_comp_level 6;
+      gzip_min_length 1024;
+      gzip_proxied any;
+      gzip_types application/javascript text/javascript application/wasm application/json text/css text/plain image/svg+xml;
+
+      location = /index.html {
+        add_header Cache-Control "no-cache";
+      }
+
+      location = /flutter_service_worker.js {
+        add_header Cache-Control "no-cache";
+      }
+
+      location ~* \.(js|css|wasm|png|jpg|jpeg|svg|ico|woff2?|ttf|otf)$ {
+        add_header Cache-Control "public, max-age=86400";
+        try_files $uri =404;
+      }
+
+      location / {
+        try_files $uri $uri/ /index.html;
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-workstation
+  namespace: colabbio-hub
+  labels:
+    app: cb-workstation
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-workstation
+  template:
+    metadata:
+      labels:
+        app: cb-workstation
+    spec:
+      containers:
+        - name: cb-workstation
+          image: gcr.io/prevvy1/cb-path-viewer:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 80
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+      volumes:
+        - name: nginx-config
+          configMap:
+            name: cb-workstation-hub-nginx-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-workstation
+  namespace: colabbio-hub
+spec:
+  selector:
+    app: cb-workstation
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-hub
+  labels:
+    app: cb-svc-ai
+    colabbio.io/tier: HUB_N3
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-svc-ai
+  template:
+    metadata:
+      labels:
+        app: cb-svc-ai
+        colabbio.io/tier: HUB_N3
+    spec:
+      containers:
+        - name: cb-svc-ai
+          image: localhost:32000/colabbio-cb-svc-ai:hub-v1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: central-hub-runtime-policy
+          env:
+            - name: SERVER_PORT
+              value: "8080"
+            - name: SPRING_DATASOURCE_URL
+              value: "jdbc:postgresql://colabbio-hub-postgres:5432/colabbio_hub"
+            - name: SPRING_DATASOURCE_DRIVER_CLASS_NAME
+              value: "org.postgresql.Driver"
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: colabbio-hub-db-secret
+                  key: POSTGRES_USER
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: colabbio-hub-db-secret
+                  key: POSTGRES_PASSWORD
+            - name: SPRING_DATA_REDIS_HOST
+              value: "colabbio-hub-redis"
+            - name: SPRING_DATA_REDIS_PORT
+              value: "6379"
+            - name: SPRING_REDIS_HOST
+              value: "colabbio-hub-redis"
+            - name: SPRING_REDIS_PORT
+              value: "6379"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 18
+            periodSeconds: 10
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-svc-ai
+  namespace: colabbio-hub
+spec:
+  selector:
+    app: cb-svc-ai
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
