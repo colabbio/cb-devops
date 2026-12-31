@@ -1,5 +1,10 @@
-# CB-PLAN-PUBLIC-COMMONS-NODE-092 (Rung 1 — Local microk8s Demo Workloads)
-# Deploys lightweight read-only showroom services into isolated namespace colabbio-public-commons.
+# CB-PLAN-PUBLIC-COMMONS-NODE-092 & CB-PLAN-PUBLIC-UPSTREAMS-AND-MICROK8S-HUB-093 (Track A)
+# Deploys read-only Public Commons showroom services into isolated namespace colabbio-public-commons,
+# wired via Layer-L1 proxies.public.yaml + Layer-L2 vfs.public.yaml to:
+#   - proxy://omero -> IDR OMERO (https://idr.openmicroscopy.org, auth: none)
+#   - proxy://dicom -> NCI Imaging Data Commons DICOMweb (QIDO-RS/WADO-RS + HTTP 206, auth: none)
+#   - proxy://omop  -> Deterministic read-only TCGA-PRAD + Synthea PostgreSQL OMOP CDM v5.4 seed
+#   - proxy://fhir  -> Deterministic read-only TCGA-PRAD + Synthea FHIR R4 Bundle micro-seed (GET/HEAD only)
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -91,55 +96,475 @@ spec:
       port: 80
       targetPort: 80
 ---
+# Deterministic Read-Only OMOP CDM v5.4 Seed (120 harmonized TCGA-PRAD + Synthea oncology patients)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cb-omop-seed-init-sql
+  namespace: colabbio-public-commons
+data:
+  01-seed-omop.sql: |
+    CREATE TABLE care_site (
+      care_site_id INTEGER PRIMARY KEY,
+      care_site_name VARCHAR(255) NOT NULL,
+      place_of_service_concept_id INTEGER NOT NULL,
+      care_site_source_value VARCHAR(50) NOT NULL
+    );
+
+    INSERT INTO care_site (care_site_id, care_site_name, place_of_service_concept_id, care_site_source_value) VALUES
+      (101, 'Public Virtual Hospital A (TCGA-PRAD Non-IID TSS Cohort A)', 8717, 'PUBLIC-HOSP-A'),
+      (102, 'Public Virtual Hospital B (TCGA-PRAD Non-IID TSS Cohort B)', 8717, 'PUBLIC-HOSP-B'),
+      (103, 'Synthea Oncology Reference Cohort', 8717, 'SYNTHEA-ONCO');
+
+    CREATE TABLE person (
+      person_id INTEGER PRIMARY KEY,
+      gender_concept_id INTEGER NOT NULL,
+      year_of_birth INTEGER NOT NULL,
+      month_of_birth INTEGER DEFAULT 6,
+      day_of_birth INTEGER DEFAULT 15,
+      race_concept_id INTEGER NOT NULL,
+      ethnicity_concept_id INTEGER NOT NULL DEFAULT 38003564,
+      care_site_id INTEGER REFERENCES care_site(care_site_id),
+      person_source_value VARCHAR(64) NOT NULL
+    );
+
+    CREATE TABLE condition_occurrence (
+      condition_occurrence_id INTEGER PRIMARY KEY,
+      person_id INTEGER NOT NULL REFERENCES person(person_id),
+      condition_concept_id INTEGER NOT NULL,
+      condition_start_date DATE NOT NULL,
+      condition_type_concept_id INTEGER NOT NULL DEFAULT 32817,
+      condition_source_value VARCHAR(64) NOT NULL
+    );
+
+    CREATE TABLE measurement (
+      measurement_id INTEGER PRIMARY KEY,
+      person_id INTEGER NOT NULL REFERENCES person(person_id),
+      measurement_concept_id INTEGER NOT NULL,
+      measurement_date DATE NOT NULL,
+      value_as_number NUMERIC(10,2),
+      measurement_source_value VARCHAR(64) NOT NULL
+    );
+
+    -- Populate 120 deterministic prostate adenocarcinoma patients across Virtual Hospitals A & B + Synthea
+    INSERT INTO person (person_id, gender_concept_id, year_of_birth, race_concept_id, care_site_id, person_source_value)
+    SELECT
+      1000 + g,
+      8507,
+      1945 + (g % 32),
+      CASE WHEN g % 4 = 0 THEN 8516 WHEN g % 5 = 0 THEN 8515 ELSE 8527 END,
+      CASE WHEN g <= 50 THEN 101 WHEN g <= 100 THEN 102 ELSE 103 END,
+      CASE
+        WHEN g <= 100 THEN 'TCGA-PRAD-' || LPAD(g::text, 4, '0')
+        ELSE 'SYNTHEA-PRAD-' || LPAD((g - 100)::text, 4, '0')
+      END
+    FROM generate_series(1, 120) AS g;
+
+    -- Malignant neoplasm of prostate (SNOMED 399068003 -> OMOP 200962) + cribriform pattern flag
+    INSERT INTO condition_occurrence (condition_occurrence_id, person_id, condition_concept_id, condition_start_date, condition_source_value)
+    SELECT
+      5000 + g,
+      1000 + g,
+      200962,
+      DATE '2023-01-15' + ((g * 7) % 700),
+      CASE WHEN g % 3 = 0 THEN 'C61_ADENOCARCINOMA_CRIBRIFORM_POS' ELSE 'C61_ADENOCARCINOMA_ACINAR' END
+    FROM generate_series(1, 120) AS g;
+
+    -- Serum PSA (LOINC 2857-1 -> OMOP 3024629)
+    INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, measurement_source_value)
+    SELECT
+      9000 + g,
+      1000 + g,
+      3024629,
+      DATE '2023-01-15' + ((g * 7) % 700),
+      ROUND((4.2 + ((g * 13) % 280) / 10.0)::numeric, 2),
+      'PSA_NG_ML'
+    FROM generate_series(1, 120) AS g;
+
+    -- Strict engine-enforced read-only user for MedVFS and Showroom queries
+    CREATE ROLE omop_ro WITH LOGIN PASSWORD 'public_readonly';
+    GRANT CONNECT ON DATABASE omop_public TO omop_ro;
+    GRANT USAGE ON SCHEMA public TO omop_ro;
+    GRANT SELECT ON ALL TABLES IN SCHEMA public TO omop_ro;
+    ALTER ROLE omop_ro SET default_transaction_read_only = on;
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-omop-seed
+  namespace: colabbio-public-commons
+  labels:
+    app: cb-omop-seed
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cb-omop-seed
+  template:
+    metadata:
+      labels:
+        app: cb-omop-seed
+    spec:
+      securityContext:
+        fsGroup: 999
+        appArmorProfile:
+          type: Unconfined
+      initContainers:
+        - name: init-pgdata-perms
+          image: busybox:1.36
+          command: ["sh", "-c", "mkdir -p /var/lib/postgresql/data && chown -R 999:999 /var/lib/postgresql/data && chmod 0700 /var/lib/postgresql/data"]
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:pg16
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: "omop_public"
+            - name: POSTGRES_USER
+              value: "postgres"
+            - name: POSTGRES_PASSWORD
+              value: "omop_seed_admin_local_only"
+          volumeMounts:
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "PGPASSWORD=public_readonly psql -h 127.0.0.1 -U omop_ro -d omop_public -tAc 'SELECT count(*) FROM person' | grep -q 120"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: 500m
+              memory: 384Mi
+      volumes:
+        - name: init-sql
+          configMap:
+            name: cb-omop-seed-init-sql
+        - name: pgdata
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-omop-seed
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: cb-omop-seed
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+---
+# Deterministic Read-Only FHIR R4 Micro-Seed (1:1 patient ID match with cb-omop-seed, GET/HEAD only)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cb-fhir-seed-config
+  namespace: colabbio-public-commons
+data:
+  default.conf: |
+    server {
+      listen 8080;
+      default_type application/fhir+json;
+
+      if ($request_method !~ ^(GET|HEAD)$) {
+        return 405 '{"resourceType":"OperationOutcome","issue":[{"severity":"error","code":"not-supported","diagnostics":"Public Commons FHIR R4 seed is strictly read-only (write_policy.enabled=false)"}]}';
+      }
+
+      location = /healthz {
+        return 200 '{"status":"ok"}';
+      }
+
+      location = /fhir/metadata {
+        alias /srv/fhir/metadata.json;
+      }
+
+      location = /fhir/Patient {
+        alias /srv/fhir/patients.json;
+      }
+
+      location = /fhir/Condition {
+        alias /srv/fhir/conditions.json;
+      }
+
+      location = /fhir/Observation {
+        alias /srv/fhir/observations.json;
+      }
+    }
+  metadata.json: |
+    {
+      "resourceType": "CapabilityStatement",
+      "id": "colabbio-public-commons-fhir-seed",
+      "status": "active",
+      "date": "2026-12-30",
+      "kind": "instance",
+      "fhirVersion": "4.0.1",
+      "format": ["application/fhir+json", "json"],
+      "rest": [
+        {
+          "mode": "server",
+          "resource": [
+            {"type": "Patient", "interaction": [{"code": "read"}, {"code": "search-type"}]},
+            {"type": "Condition", "interaction": [{"code": "read"}, {"code": "search-type"}]},
+            {"type": "Observation", "interaction": [{"code": "read"}, {"code": "search-type"}]}
+          ]
+        }
+      ]
+    }
+  patients.json: |
+    {
+      "resourceType": "Bundle",
+      "type": "searchset",
+      "total": 12,
+      "entry": [
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0001", "gender": "male", "birthDate": "1946-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-A"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0002", "gender": "male", "birthDate": "1947-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-A"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0003", "gender": "male", "birthDate": "1948-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-A"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0004", "gender": "male", "birthDate": "1949-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-A"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0051", "gender": "male", "birthDate": "1964-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-B"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0052", "gender": "male", "birthDate": "1965-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-B"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0053", "gender": "male", "birthDate": "1966-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-B"}}},
+        {"resource": {"resourceType": "Patient", "id": "TCGA-PRAD-0054", "gender": "male", "birthDate": "1967-06-15", "managingOrganization": {"display": "PUBLIC-HOSP-B"}}},
+        {"resource": {"resourceType": "Patient", "id": "SYNTHEA-PRAD-0001", "gender": "male", "birthDate": "1950-06-15", "managingOrganization": {"display": "SYNTHEA-ONCO"}}},
+        {"resource": {"resourceType": "Patient", "id": "SYNTHEA-PRAD-0002", "gender": "male", "birthDate": "1951-06-15", "managingOrganization": {"display": "SYNTHEA-ONCO"}}},
+        {"resource": {"resourceType": "Patient", "id": "SYNTHEA-PRAD-0003", "gender": "male", "birthDate": "1952-06-15", "managingOrganization": {"display": "SYNTHEA-ONCO"}}},
+        {"resource": {"resourceType": "Patient", "id": "SYNTHEA-PRAD-0004", "gender": "male", "birthDate": "1953-06-15", "managingOrganization": {"display": "SYNTHEA-ONCO"}}}
+      ]
+    }
+  conditions.json: |
+    {
+      "resourceType": "Bundle",
+      "type": "searchset",
+      "total": 4,
+      "entry": [
+        {"resource": {"resourceType": "Condition", "id": "cond-1003", "subject": {"reference": "Patient/TCGA-PRAD-0003"}, "code": {"coding": [{"system": "http://snomed.info/sct", "code": "399068003", "display": "Malignant neoplasm of prostate (Cribriform+)"}]}}},
+        {"resource": {"resourceType": "Condition", "id": "cond-1001", "subject": {"reference": "Patient/TCGA-PRAD-0001"}, "code": {"coding": [{"system": "http://snomed.info/sct", "code": "399068003", "display": "Malignant neoplasm of prostate"}]}}},
+        {"resource": {"resourceType": "Condition", "id": "cond-1051", "subject": {"reference": "Patient/TCGA-PRAD-0051"}, "code": {"coding": [{"system": "http://snomed.info/sct", "code": "399068003", "display": "Malignant neoplasm of prostate (Cribriform+)"}]}}},
+        {"resource": {"resourceType": "Condition", "id": "cond-1101", "subject": {"reference": "Patient/SYNTHEA-PRAD-0001"}, "code": {"coding": [{"system": "http://snomed.info/sct", "code": "399068003", "display": "Malignant neoplasm of prostate"}]}}}
+      ]
+    }
+  observations.json: |
+    {
+      "resourceType": "Bundle",
+      "type": "searchset",
+      "total": 4,
+      "entry": [
+        {"resource": {"resourceType": "Observation", "id": "psa-1001", "subject": {"reference": "Patient/TCGA-PRAD-0001"}, "code": {"coding": [{"system": "http://loinc.org", "code": "2857-1", "display": "Prostate specific Ag [Mass/volume] in Serum or Plasma"}]}, "valueQuantity": {"value": 5.5, "unit": "ng/mL"}}},
+        {"resource": {"resourceType": "Observation", "id": "psa-1003", "subject": {"reference": "Patient/TCGA-PRAD-0003"}, "code": {"coding": [{"system": "http://loinc.org", "code": "2857-1", "display": "Prostate specific Ag [Mass/volume] in Serum or Plasma"}]}, "valueQuantity": {"value": 18.1, "unit": "ng/mL"}}},
+        {"resource": {"resourceType": "Observation", "id": "psa-1051", "subject": {"reference": "Patient/TCGA-PRAD-0051"}, "code": {"coding": [{"system": "http://loinc.org", "code": "2857-1", "display": "Prostate specific Ag [Mass/volume] in Serum or Plasma"}]}, "valueQuantity": {"value": 24.5, "unit": "ng/mL"}}},
+        {"resource": {"resourceType": "Observation", "id": "psa-1101", "subject": {"reference": "Patient/SYNTHEA-PRAD-0001"}, "code": {"coding": [{"system": "http://loinc.org", "code": "2857-1", "display": "Prostate specific Ag [Mass/volume] in Serum or Plasma"}]}, "valueQuantity": {"value": 9.1, "unit": "ng/mL"}}}
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cb-fhir-seed
+  namespace: colabbio-public-commons
+  labels:
+    app: cb-fhir-seed
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cb-fhir-seed
+  template:
+    metadata:
+      labels:
+        app: cb-fhir-seed
+    spec:
+      containers:
+        - name: fhir-seed
+          image: nginx:alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          volumeMounts:
+            - name: fhir-cfg
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: default.conf
+              readOnly: true
+            - name: fhir-cfg
+              mountPath: /srv/fhir/metadata.json
+              subPath: metadata.json
+              readOnly: true
+            - name: fhir-cfg
+              mountPath: /srv/fhir/patients.json
+              subPath: patients.json
+              readOnly: true
+            - name: fhir-cfg
+              mountPath: /srv/fhir/conditions.json
+              subPath: conditions.json
+              readOnly: true
+            - name: fhir-cfg
+              mountPath: /srv/fhir/observations.json
+              subPath: observations.json
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /fhir/metadata
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+      volumes:
+        - name: fhir-cfg
+          configMap:
+            name: cb-fhir-seed-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cb-fhir-seed
+  namespace: colabbio-public-commons
+spec:
+  selector:
+    app: cb-fhir-seed
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+# Layer-L1 proxies.public.yaml + Layer-L2 vfs.public.yaml mounted into medvfs-server
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: public-commons-vfs-config
   namespace: colabbio-public-commons
 data:
+  proxies.public.yaml: |
+    apiVersion: colabbio.io/v1
+    kind: NodeProxyConfig
+    metadata:
+      name: public-commons-proxies
+      tenant: public-commons
+    spec:
+      fallback_policy:
+        auto_stage_on_gpu_training: true
+        latency_threshold_ms: 120
+        max_staging_disk_gb: 5
+        purge_on_study_completion: false
+      omero:
+        mode: proxy
+        upstream:
+          url: "https://idr.openmicroscopy.org"
+          webUrl: "https://idr.openmicroscopy.org/webclient"
+          auth:
+            type: none
+        write_policy:
+          enabled: false
+      dicom:
+        mode: hybrid-staging
+        upstream:
+          wadoRsUrl: "https://proxy.imaging.datacommons.cancer.gov/current/viewer-only-no-downloads-see-tinyurl-dot-com-slash-3j3d9jyp/dicomWeb"
+          qidoRsUrl: "https://proxy.imaging.datacommons.cancer.gov/current/viewer-only-no-downloads-see-tinyurl-dot-com-slash-3j3d9jyp/dicomWeb"
+          auth:
+            type: none
+        write_policy:
+          enabled: false
+      fhir:
+        mode: local
+        internal_url: "http://cb-fhir-seed:8080/fhir"
+        auth:
+          type: none
+        write_policy:
+          enabled: false
+      omop:
+        mode: local
+        internal_dsn: "postgres://omop_ro:public_readonly@cb-omop-seed:5432/omop_public?sslmode=disable"
+        auth:
+          type: none
+        write_policy:
+          enabled: false
   vfs.yaml: |
-    version: "1"
+    version: "1.0"
     metadata:
       name: prad-public-commons-vfs
       namespace: colabbio-public-commons
     storage:
       type: hostpath
       host_path: /tmp/medvfs-data
-      output_dir: /tmp/medvfs-output
+      output_dir: /tmp/medvfs-data/output
     setup:
-      parallelism: 2
+      parallelism: 4
+      fail_fast: false
     mount:
-      path: /tmp/medvfs
+      path: /tmp/medvfs-data/mount
       readonly: true
     serve:
       port: 8090
       fuse:
-        mount_point: /tmp/medvfs
-        cache_dir: /tmp/medvfs-cache
+        mount_point: /tmp/medvfs-data/mount
+        cache_dir: /tmp/medvfs-data/cache
         cache_max_gb: 5
         block_size_mb: 4
     sources:
       - id: pathology_wsi
-        type: files
-        files:
-          storage: nfs
-          base_path: /tmp/medvfs-data/pathology
-          patterns:
-            - "*.svs"
+        type: omero
+        upstream_ref: "proxy://omero"
+        omero:
+          dataset_id: 10361
+          max_images: 10
+          extracts:
+            - metadata_csv
         materialize:
-          strategy: symlink
-          output: slides
+          output: pathology/idr_slides.csv
+          format: csv
+      - id: radiology_and_dicom_wsi
+        type: dicom
+        upstream_ref: "proxy://dicom"
+        orthanc:
+          max_studies: 3
+          extracts:
+            - metadata_csv
+        materialize:
+          output: dicom/idc_studies.csv
+          format: csv
       - id: clinical_omop
-        type: files
-        files:
-          storage: nfs
-          base_path: /tmp/medvfs-data/clinical
-          patterns:
-            - "*.parquet"
-            - "*.csv"
+        type: omop
+        upstream_ref: "proxy://omop"
+        query: "SELECT person_id, gender_concept_id, year_of_birth, race_concept_id, care_site_id, person_source_value FROM person ORDER BY person_id LIMIT 120"
         materialize:
-          strategy: symlink
-          output: clinical
+          output: clinical/cohort_omop.csv
+          format: csv
+      - id: clinical_fhir
+        type: fhir
+        upstream_ref: "proxy://fhir"
+        fhir:
+          resource: Patient
+          page_size: 50
+          fields:
+            - id
+            - gender
+            - birthDate
+        materialize:
+          output: clinical/patients_fhir.csv
+          format: csv
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -150,6 +575,8 @@ metadata:
     app: medvfs-server
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: medvfs-server
@@ -161,14 +588,15 @@ spec:
       initContainers:
         - name: init-medvfs-dirs
           image: busybox:1.36
-          command: ["sh", "-c", "mkdir -p /tmp/medvfs-data/pathology /tmp/medvfs-data/clinical /tmp/medvfs-output /tmp/medvfs-cache"]
+          command: ["sh", "-c", "mkdir -p /tmp/medvfs-data/output /tmp/medvfs-data/mount /tmp/medvfs-data/cache"]
           volumeMounts:
             - name: medvfs-data
               mountPath: /tmp/medvfs-data
       containers:
         - name: medvfs-server
-          image: colabbio/medvfs:latest
-          imagePullPolicy: IfNotPresent
+          image: localhost:32000/colabbio-medvfs:public-commons-v2
+          imagePullPolicy: Always
+          args: ["serve", "--config", "/config/vfs.yaml", "--proxies", "/config/proxies.public.yaml", "--port", "8090"]
           securityContext:
             privileged: true
           ports:
@@ -176,15 +604,25 @@ spec:
           envFrom:
             - configMapRef:
                 name: public-commons-runtime-policy
+          env:
+            - name: COLABBIO_PROXY_CONFIG_PATH
+              value: "/config/proxies.public.yaml"
           volumeMounts:
             - name: vfs-config
               mountPath: /config
               readOnly: true
             - name: medvfs-data
               mountPath: /tmp/medvfs-data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 6
           resources:
             requests:
-              cpu: 100m
+              cpu: 150m
               memory: 256Mi
             limits:
               cpu: 1000m
@@ -300,6 +738,10 @@ spec:
               value: "colabbio-redis"
             - name: SPRING_REDIS_PORT
               value: "6379"
+            - name: COLABBIO_UPSTREAM_FHIR_URL
+              value: "http://cb-fhir-seed:8080/fhir"
+            - name: COLABBIO_UPSTREAM_OMOP_DSN
+              value: "postgres://omop_ro:public_readonly@cb-omop-seed:5432/omop_public?sslmode=disable"
             - name: MANAGEMENT_ENDPOINT_HEALTH_PROBES_ENABLED
               value: "true"
             - name: MANAGEMENT_HEALTH_LIVENESSSTATE_ENABLED
